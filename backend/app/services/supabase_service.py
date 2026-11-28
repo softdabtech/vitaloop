@@ -345,6 +345,7 @@ async def save_lab_upload(
     ocr_confidence: Optional[float] = None,
     analyze_prompt_version: Optional[str] = None,
     data_origin: str = "clinical",
+    upload_id: Optional[str] = None,
 ) -> Dict:
     if data_origin not in TRUSTED_DATA_ORIGINS - {"legacy_unclassified"}:
         raise ValueError("Unsupported trusted upload data origin")
@@ -355,6 +356,8 @@ async def save_lab_upload(
         "status": "processing",
         "data_origin": data_origin,
     }
+    if upload_id:
+        payload["id"] = upload_id
     if lab_name:
         payload["lab_name"] = lab_name
     if test_date:
@@ -959,6 +962,67 @@ async def get_report_version(report_version_id: str, user_id: str) -> Optional[D
         .execute()
     )
     return (resp.data or [None])[0]
+
+
+_SERVABLE_REPORT_VERSION_STATUSES = {"completed", "blocked"}
+
+
+def _report_history_item(row: Dict[str, Any]) -> Dict[str, Any]:
+    """Project a compact, frozen report-history row without interpreting it.
+
+    ``input_snapshot`` is written with the report version.  These fields are
+    intentionally read from that snapshot rather than from a current upload,
+    profile, protocol, or engine configuration, so an old history item cannot
+    silently acquire today's provenance.
+    """
+    snapshot = row.get("input_snapshot")
+    snapshot = snapshot if isinstance(snapshot, dict) else {}
+    metadata = snapshot.get("metadata")
+    metadata = metadata if isinstance(metadata, dict) else {}
+    source = snapshot.get("source")
+    source = source if isinstance(source, dict) else {}
+    provenance = snapshot.get("version_provenance")
+    provenance = provenance if isinstance(provenance, dict) else {}
+
+    return {
+        "report_version_id": str(row.get("id")),
+        "upload_id": str(row["upload_id"]) if row.get("upload_id") else None,
+        "created_at": row.get("created_at"),
+        "observed_at": metadata.get("measurement_date"),
+        "source_type": source.get("source") or source.get("type") or source.get("kind"),
+        "locale": row.get("locale"),
+        "engine_version": metadata.get("analysis_core_version") or provenance.get("pipeline_version"),
+        "status": row.get("status"),
+    }
+
+
+async def list_report_versions_for_user(user_id: str, *, limit: int = 100) -> List[Dict[str, Any]]:
+    """Return a compact list of the user's immutable, terminal report rows.
+
+    This is a pure read boundary: it does not call the pipeline, touch
+    protocols/biomarkers, calculate a health score, or emit an audit write.
+    """
+    supabase = _get_supabase()
+    safe_limit = max(1, min(int(limit), 100))
+    response = await _run(
+        lambda: supabase.table("report_versions")
+        .select("id,upload_id,created_at,locale,input_snapshot,status")
+        .eq("user_id", user_id)
+        .in_("status", list(_SERVABLE_REPORT_VERSION_STATUSES))
+        .order("created_at", desc=True)
+        .order("id", desc=True)
+        .limit(safe_limit)
+        .execute()
+    )
+    return [_report_history_item(row) for row in (response.data or [])]
+
+
+async def get_frozen_report_version_for_user(user_id: str, report_version_id: str) -> Optional[Dict[str, Any]]:
+    """Return one owner-scoped, terminal immutable report version or None."""
+    row = await get_report_version_for_user(user_id, report_version_id)
+    if not row or str(row.get("status") or "").lower() not in _SERVABLE_REPORT_VERSION_STATUSES:
+        return None
+    return row
 
 
 async def save_safety_events(
@@ -1917,13 +1981,17 @@ async def update_admin_user_fields(
 
 
 async def get_user_active_subscription(user_id: str) -> Optional[Dict]:
-    """Return the most recent active subscription row from the subscriptions table."""
+    """Return the most recent subscription that can still grant access.
+
+    A Creem trial is a live paid relationship too: it needs the same portal
+    access and entitlement resolution as an active subscription.
+    """
     supabase = _get_supabase()
     resp = await _run_supabase_read(
         lambda: supabase.table("subscriptions")
         .select("plan_name, status, current_period_end, cancel_at_period_end, billing_provider, wayforpay_order_reference, creem_customer_id, creem_subscription_id, creem_product_id")
         .eq("user_id", user_id)
-        .in_("status", ["active", "past_due", "paused"])
+        .in_("status", ["active", "trialing", "past_due", "paused"])
         .order("updated_at", desc=True)
         .limit(1)
         .execute(),
@@ -1987,7 +2055,7 @@ async def mark_creem_webhook_processed(event_id: str, event_type: str) -> None:
 
 async def get_active_subscriptions_by_user_ids(user_ids: List[str]) -> Dict[str, Dict]:
     """Batch version of get_user_active_subscription() for a list of user_ids —
-    one query instead of N, same "most recent active/past_due/paused row per
+    one query instead of N, same "most recent active/trialing/past_due/paused row per
     user" selection rule. Used by CRM member/client list serialization to
     resolve entitlements via entitlements.resolve_entitlements_from_data()
     without an N+1 per-member subscriptions fetch."""
@@ -2000,7 +2068,7 @@ async def get_active_subscriptions_by_user_ids(user_ids: List[str]) -> Dict[str,
         lambda: supabase.table("subscriptions")
         .select("user_id, plan_name, status, current_period_end, cancel_at_period_end, updated_at")
         .in_("user_id", ids)
-        .in_("status", ["active", "past_due", "paused"])
+        .in_("status", ["active", "trialing", "past_due", "paused"])
         .order("updated_at", desc=True)
         .execute(),
         label="get_active_subscriptions_by_user_ids",
@@ -2043,10 +2111,14 @@ async def record_health_failure(
 
 
 async def get_user_account(user_id: str) -> Dict[str, Any]:
-    primary_columns = "id, email, full_name, sub_status, subscription_status, global_role, created_at"
+    primary_columns = "id, email, full_name, sub_status, subscription_status, global_role, plan_type, cab_version, clients_enabled, trial_ends_at, trial_plan, created_at"
     fallback_columns = "id, email, full_name, subscription_status, global_role, created_at"
 
-    account = await _select_first_by_id_with_fallback("users", primary_columns, user_id)
+    try:
+        account = await _select_first_by_id_with_fallback("users", primary_columns, user_id)
+    except Exception:
+        # Rolling deployments may run code before the additive migration.
+        account = await _select_first_by_id_with_fallback("users", fallback_columns, user_id)
     if not account:
         account = await _select_first_by_id_with_fallback("users", fallback_columns, user_id)
 
@@ -2056,6 +2128,41 @@ async def get_user_account(user_id: str) -> Dict[str, Any]:
         account["sub_status"] = account.get("subscription_status")
 
     return account
+
+
+async def set_user_plan_state(
+    user_id: str,
+    *,
+    plan_type: str,
+    cab_version: str,
+    clients_enabled: bool,
+    trial_ends_at: Optional[str] = None,
+    trial_plan: Optional[str] = None,
+) -> None:
+    """Persist server-authoritative cabinet routing after a verified webhook.
+
+    This is service-role only; browser-controlled profile metadata is never an
+    authorization input.
+    """
+    supabase = _get_supabase()
+    payload = {
+        "plan_type": plan_type,
+        "cab_version": cab_version,
+        "clients_enabled": clients_enabled,
+        "trial_ends_at": trial_ends_at,
+        "trial_plan": trial_plan,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    # `users.email` is NOT NULL. A PostgREST upsert containing only the plan
+    # fields attempts to validate an insert before conflict resolution, so it
+    # can fail even when the account already exists. Authentication/profile
+    # provisioning owns account creation; billing may only update that record.
+    existing = await _run(
+        lambda: supabase.table("users").select("id").eq("id", user_id).limit(1).execute()
+    )
+    if not existing.data:
+        raise ValueError("Cannot set plan state before the user profile exists")
+    await _run(lambda: supabase.table("users").update(payload).eq("id", user_id).execute())
 
 
 async def get_user_subscription_history(user_id: str) -> List[Dict]:
@@ -2206,6 +2313,231 @@ async def get_user_progress(user_id: str) -> List[Dict]:
         details={"upload_count": len(result)},
     )
     return result
+
+
+def _canonical_biomarker_history_text(value: Any) -> str | None:
+    """Return a display-safe stored text value without deriving an identity."""
+    text = str(value or "").strip()
+    return text or None
+
+
+def _canonical_biomarker_history_group_key(
+    canonical_name: str | None,
+    name: str,
+) -> tuple[str, str]:
+    """Use the stored canonical text when present, otherwise the stored name.
+
+    This is intentionally only a deterministic grouping fallback.  It neither
+    invokes Clinical Engine name normalization nor creates a cross-system
+    marker ID; ambiguous text collisions remain observable as one limitation
+    of the current server contract.
+    """
+    identity = canonical_name or name
+    return ("canonical" if canonical_name else "name", " ".join(identity.casefold().split()))
+
+
+def _canonical_biomarker_history_point(
+    biomarker: Dict[str, Any],
+    *,
+    upload_id: str,
+    observed_at: str | None,
+    date_source: Any,
+    date_confidence: Any,
+    source_kind: str,
+    report_version_id: str | None,
+) -> tuple[tuple[str, str], Dict[str, Any]] | None:
+    """Project one stored source row without medical interpretation.
+
+    ``biomarker`` is either an item frozen in ``input_snapshot`` or a row from
+    ``biomarkers``.  Callers must select one source for the entire upload;
+    this function deliberately never supplements a frozen item from a live
+    row.
+    """
+    canonical_name = _canonical_biomarker_history_text(biomarker.get("canonical_name"))
+    name = _canonical_biomarker_history_text(
+        biomarker.get("name") or biomarker.get("display_name") or canonical_name
+    )
+    if not name:
+        # A point with neither stored display name nor canonical text cannot be
+        # grouped truthfully.  Do not invent a name or a marker identifier.
+        return None
+
+    return (
+        _canonical_biomarker_history_group_key(canonical_name, name),
+        {
+            "observed_at": observed_at,
+            "date_source": _canonical_biomarker_history_text(date_source),
+            "date_confidence": _canonical_biomarker_history_text(date_confidence),
+            "value": biomarker.get("value"),
+            "unit": _canonical_biomarker_history_text(biomarker.get("unit")),
+            "status": _canonical_biomarker_history_text(biomarker.get("status")),
+            "ref_low": biomarker.get("ref_low"),
+            "ref_high": biomarker.get("ref_high"),
+            "reference_source": _canonical_biomarker_history_text(biomarker.get("reference_source")),
+            "upload_id": upload_id,
+            "report_version_id": report_version_id,
+            "source_kind": source_kind,
+        },
+    )
+
+
+def _canonical_biomarker_history_upload_sort_key(row: Dict[str, Any]) -> tuple[int, str, str, str]:
+    """Sort clinically dated uploads ascending; leave undated uploads last.
+
+    ``created_at`` and ID are only deterministic tiebreakers inside equal-date
+    or undated buckets.  They never become a medical observation date.
+    """
+    observed_at = row.get("observed_at")
+    return (
+        0 if observed_at else 1,
+        str(observed_at or ""),
+        str(row.get("created_at") or ""),
+        str(row.get("id") or ""),
+    )
+
+
+async def get_canonical_biomarker_history(user_id: str) -> Dict[str, List[Dict[str, Any]]]:
+    """Return self-owned, marker-oriented clinical history as stored.
+
+    Source policy is explicit and upload-scoped: the newest terminal frozen
+    report version (``completed``/``blocked``; ``created_at DESC, id DESC``)
+    wins for the entire upload.  When no such version exists, persisted live
+    ``biomarkers`` rows are used.  No source fields are mixed, no Clinical
+    Engine logic runs, and no biomarker/range/trend/unit calculation occurs.
+    """
+    supabase = _get_supabase()
+    uploads_resp = await _run_supabase_read(
+        lambda: supabase.table("lab_uploads")
+        .select(
+            "id,created_at,test_date,collected_at,reported_at,"
+            "date_source,date_confidence,data_origin"
+        )
+        .eq("user_id", user_id)
+        .execute(),
+        label="get_canonical_biomarker_history_uploads",
+    )
+    uploads = [
+        row for row in (uploads_resp.data or [])
+        if row.get("id") and _is_clinical_upload_origin(row.get("data_origin"))
+    ]
+    if not uploads:
+        await _audit_medical_read(
+            user_id=user_id,
+            entity_type="canonical_biomarker_history",
+            details={"upload_count": 0, "point_count": 0},
+        )
+        return {"markers": []}
+
+    upload_ids = [str(row["id"]) for row in uploads]
+    live_rows_resp = await _run_supabase_read(
+        lambda: supabase.table("biomarkers")
+        .select(
+            "upload_id,name,canonical_name,value,unit,status,ref_low,ref_high,reference_source"
+        )
+        .eq("user_id", user_id)
+        .in_("upload_id", upload_ids)
+        .execute(),
+        label="get_canonical_biomarker_history_live_rows",
+    )
+    report_versions_resp = await _run_supabase_read(
+        lambda: supabase.table("report_versions")
+        .select("id,upload_id,created_at,status,input_snapshot")
+        .eq("user_id", user_id)
+        .in_("upload_id", upload_ids)
+        .in_("status", list(_SERVABLE_REPORT_VERSION_STATUSES))
+        .order("created_at", desc=True)
+        .order("id", desc=True)
+        .execute(),
+        label="get_canonical_biomarker_history_terminal_reports",
+    )
+
+    live_by_upload: Dict[str, List[Dict[str, Any]]] = {}
+    for row in live_rows_resp.data or []:
+        upload_id = str(row.get("upload_id") or "")
+        if upload_id in upload_ids:
+            live_by_upload.setdefault(upload_id, []).append(row)
+
+    # Re-sort even though the query has the same ordering.  This protects the
+    # deterministic report selection contract in tests and across adapters.
+    terminal_reports = sorted(
+        (
+            row for row in (report_versions_resp.data or [])
+            if str(row.get("status") or "").lower() in _SERVABLE_REPORT_VERSION_STATUSES
+            and str(row.get("upload_id") or "") in upload_ids
+        ),
+        key=lambda row: (str(row.get("created_at") or ""), str(row.get("id") or "")),
+        reverse=True,
+    )
+    frozen_by_upload: Dict[str, Dict[str, Any]] = {}
+    for row in terminal_reports:
+        frozen_by_upload.setdefault(str(row["upload_id"]), row)
+
+    selected_uploads = []
+    for upload in uploads:
+        selected_uploads.append({
+            **upload,
+            # This exact test → collected → reported resolver is the server
+            # clinical-date authority.  We do not substitute report creation
+            # time or snapshot metadata as an observation date here.
+            "observed_at": choose_measurement_date(upload),
+        })
+    selected_uploads.sort(key=_canonical_biomarker_history_upload_sort_key)
+
+    grouped: Dict[tuple[str, str], Dict[str, Any]] = {}
+    point_count = 0
+    for upload in selected_uploads:
+        upload_id = str(upload["id"])
+        frozen_report = frozen_by_upload.get(upload_id)
+        if frozen_report is not None:
+            snapshot = frozen_report.get("input_snapshot")
+            snapshot = snapshot if isinstance(snapshot, dict) else {}
+            source_rows = snapshot.get("biomarkers")
+            # A selected terminal report remains authoritative even when its
+            # legacy snapshot has no biomarker list.  Falling back to live rows
+            # here would silently create a hybrid historical point.
+            source_rows = source_rows if isinstance(source_rows, list) else []
+            source_kind = "frozen_report_snapshot"
+            report_version_id = str(frozen_report.get("id")) if frozen_report.get("id") else None
+        else:
+            source_rows = live_by_upload.get(upload_id, [])
+            source_kind = "live_biomarker"
+            report_version_id = None
+
+        for biomarker in source_rows:
+            if not isinstance(biomarker, dict):
+                continue
+            projected = _canonical_biomarker_history_point(
+                biomarker,
+                upload_id=upload_id,
+                observed_at=upload.get("observed_at"),
+                date_source=upload.get("date_source"),
+                date_confidence=upload.get("date_confidence"),
+                source_kind=source_kind,
+                report_version_id=report_version_id,
+            )
+            if projected is None:
+                continue
+            group_key, point = projected
+            bucket = grouped.setdefault(
+                group_key,
+                {
+                    "canonical_name": _canonical_biomarker_history_text(biomarker.get("canonical_name")),
+                    "name": _canonical_biomarker_history_text(
+                        biomarker.get("name") or biomarker.get("display_name") or biomarker.get("canonical_name")
+                    ),
+                    "points": [],
+                },
+            )
+            bucket["points"].append(point)
+            point_count += 1
+
+    markers = [grouped[key] for key in sorted(grouped)]
+    await _audit_medical_read(
+        user_id=user_id,
+        entity_type="canonical_biomarker_history",
+        details={"upload_count": len(uploads), "point_count": point_count},
+    )
+    return {"markers": markers}
 
 
 # P37c: Dashboard Today read-only exposure. Neither function here recomputes
@@ -4370,6 +4702,32 @@ async def calculate_health_score(user_id: str) -> Dict[str, Any]:
         details={"score": result.get("score")},
     )
     return result
+
+
+async def get_recent_health_scores(user_id: str, limit: int = 2) -> List[Dict[str, Any]]:
+    """Read persisted Health Score snapshots without triggering a calculation.
+
+    This is intentionally a storage-only projection: it does not emit an audit
+    row, write a timeline event, invoke Clinical Engine, or create a fallback
+    score.  Callers that need a fresh score must use the existing explicit
+    post-analysis/check-in write flow, never a GET route.
+    """
+    supabase = _get_supabase()
+    response = await _run(
+        lambda: supabase.table("health_scores")
+        .select("score,calculated_at,symptom_component,biomarker_component,adherence_component")
+        .eq("user_id", user_id)
+        .order("calculated_at", desc=True)
+        .limit(max(1, min(int(limit), 100)))
+        .execute()
+    )
+    return list(response.data or [])
+
+
+async def get_latest_health_score(user_id: str) -> Optional[Dict[str, Any]]:
+    """Return the latest persisted Health Score or ``None`` without mutation."""
+    scores = await get_recent_health_scores(user_id, limit=1)
+    return scores[0] if scores else None
 
 
 # ──────────────────────────────────────────────

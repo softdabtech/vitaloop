@@ -11,6 +11,7 @@ from fastapi import Depends, HTTPException, status
 
 from app.dependencies import get_current_user
 from app.services import supabase_service as svc
+from app.services.entitlements import resolve_user_entitlements
 from app.utils.roles import normalize_global_role
 
 logger = logging.getLogger("crm.dependencies")
@@ -24,10 +25,19 @@ def _is_missing_org_members_table_error(ex: Exception) -> bool:
 class UserContext:
     """Resolved user context with role information."""
 
-    def __init__(self, user_id: UUID, global_role: str, jwt_payload: Dict[str, Any]):
+    def __init__(
+        self,
+        user_id: UUID,
+        global_role: str,
+        jwt_payload: Dict[str, Any],
+        plan_type: str = "free",
+        clients_enabled: bool = False,
+    ):
         self.user_id = user_id
         self.global_role = global_role
         self.jwt_payload = jwt_payload
+        self.plan_type = str(plan_type or "free").lower()
+        self.clients_enabled = bool(clients_enabled)
         self.org_memberships: Optional[Dict[str, Any]] = None
 
     @property
@@ -51,17 +61,22 @@ async def get_user_context(jwt_payload: dict = Depends(get_current_user)) -> Use
     # Resolve authorization roles from server-controlled data. Do not trust
     # user_metadata or top-level JWT custom claims for CRM access decisions.
     global_role = None
+    plan_type = "free"
+    clients_enabled = False
     try:
         sb = svc._get_supabase()
         resp = await svc._run(
             lambda: sb.table("users")
-            .select("global_role")
+            .select("global_role, plan_type, clients_enabled")
             .eq("id", str(user_id))
             .limit(1)
             .execute()
         )
         if resp.data:
-            global_role = normalize_global_role(resp.data[0].get("global_role"))
+            account = resp.data[0]
+            global_role = normalize_global_role(account.get("global_role"))
+            plan_type = str(account.get("plan_type") or "free").lower()
+            clients_enabled = bool(account.get("clients_enabled"))
     except Exception as e:
         logger.warning("Failed to fetch global_role for %s: %s", user_id, e, exc_info=True)
 
@@ -69,7 +84,7 @@ async def get_user_context(jwt_payload: dict = Depends(get_current_user)) -> Use
         app_meta = jwt_payload.get("app_metadata") if isinstance(jwt_payload.get("app_metadata"), dict) else {}
         global_role = normalize_global_role(app_meta.get("global_role") or app_meta.get("role") or "end_user")
 
-    return UserContext(user_id, global_role, jwt_payload)
+    return UserContext(user_id, global_role, jwt_payload, plan_type, clients_enabled)
 
 
 async def require_super_admin(user_context: UserContext = Depends(get_user_context)) -> UserContext:
@@ -83,8 +98,23 @@ async def require_super_admin(user_context: UserContext = Depends(get_user_conte
 
 
 async def require_practitioner(user_context: UserContext = Depends(get_user_context)) -> UserContext:
-    """Enforce practitioner role."""
-    if user_context.global_role not in ["practitioner", "super_admin", "admin"]:
+    """Enforce CRM practitioner role or a server-authorized Nutritionist plan.
+
+    ``plan_type`` and ``clients_enabled`` are loaded from the server-controlled
+    users table, never from editable JWT user metadata.  For the commercial
+    Nutritionist path they are only a routing hint: the active entitlement is
+    resolved again so a cancelled or expired plan cannot retain Cab2 access.
+    """
+    has_legacy_practitioner_role = user_context.global_role in ["practitioner", "super_admin", "admin"]
+    has_nutritionist_entitlement = False
+    if user_context.plan_type == "nutritionist" and user_context.clients_enabled:
+        entitlements = await resolve_user_entitlements(str(user_context.user_id), user_context.jwt_payload)
+        has_nutritionist_entitlement = bool(
+            entitlements.get("plan_key") == "nutritionist"
+            and entitlements.get("has_active_subscription")
+            and entitlements.get("clients_enabled")
+        )
+    if not (has_legacy_practitioner_role or has_nutritionist_entitlement):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Practitioner access required",
@@ -117,7 +147,8 @@ async def require_subscription_plan(
                 lambda: sb.table("subscriptions")
                 .select("plan_name, status")
                 .eq("user_id", str(user_context.user_id))
-                .eq("status", "active")
+                .in_("status", ["active", "trialing"])
+                .order("updated_at", desc=True)
                 .limit(1)
                 .execute()
             )
@@ -130,10 +161,18 @@ async def require_subscription_plan(
 
             plan_name = resp.data[0].get("plan_name")
 
-            # Plan hierarchy: free < core < personal
-            plans = {"free": 0, "core": 1, "personal": 2}
-            required_level = plans.get(required_plan, 0)
-            current_level = plans.get(plan_name, 0)
+            # Keep established legacy names while enforcing the current
+            # commercial catalog: free < essential < biohacker < nutritionist.
+            plans = {
+                "free": 0,
+                "core": 1,
+                "essential": 1,
+                "personal": 2,
+                "biohacker": 2,
+                "nutritionist": 3,
+            }
+            required_level = plans.get(str(required_plan or "").lower(), 0)
+            current_level = plans.get(str(plan_name or "").lower(), 0)
 
             if current_level < required_level:
                 raise HTTPException(
