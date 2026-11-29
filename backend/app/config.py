@@ -6,6 +6,8 @@ from typing import List
 
 class Settings(BaseSettings):
     supabase_url: str = ""
+    # SUPABASE_SERVICE_ROLE_KEY is the legacy JWT credential. Prefer the
+    # modern opaque SUPABASE_SERVICE_KEY (sb_secret_*) when both are present.
     supabase_service_role_key: str = ""
     supabase_service_key: str = ""
     supabase_jwt_secret: str = ""  # Legacy HS256 (leave empty if using ES256)
@@ -174,8 +176,8 @@ class Settings(BaseSettings):
 
     @property
     def active_supabase_service_key(self) -> str:
-        """Prefer service role key; keep legacy key as fallback during migration."""
-        return self.supabase_service_role_key or self.supabase_service_key
+        """Prefer modern service key; retain legacy service_role fallback."""
+        return self.supabase_service_key or self.supabase_service_role_key
 
     model_config = SettingsConfigDict(
         env_file=".env",

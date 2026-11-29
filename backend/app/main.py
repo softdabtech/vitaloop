@@ -51,7 +51,7 @@ from app.routers.practitioner.biomarker_history import router as practitioner_hi
 def _check_runtime_readiness() -> None:
     checks = {
         "supabase_url": bool((settings.supabase_url or "").strip()),
-        "supabase_service_role_key": bool((settings.supabase_service_role_key or "").strip()),
+        "supabase_service_key": bool((settings.active_supabase_service_key or "").strip()),
         "llm_provider_key": is_llm_configured(),
         "resend_api_key": bool((settings.resend_api_key or "").strip()),
     }
