@@ -1,6 +1,12 @@
 name: Mac DEV UA release
 
 on:
+  push:
+    branches: [dev/mac-ua-release-20261202]
+    paths:
+      - .github/workflows/mac-dev-ua-release.yml
+      - .github/workflows/ua-release-contract.yml
+      - scripts/test-ua-release-workflow.sh
   workflow_dispatch:
 
 permissions:
@@ -20,11 +26,11 @@ jobs:
         uses: actions/checkout@v4
       - name: Verify local release script
         run: |
-          test -x /srv/home/vitaloop-ua-migration/scripts/release.sh
-          bash -n /srv/home/vitaloop-ua-migration/scripts/release.sh
+          test -x /srv/infrastructure/vitaloop-ua/dev/release.sh
+          bash -n /srv/infrastructure/vitaloop-ua/dev/release.sh
           docker compose -f /srv/home/vitaloop-ua-migration/compose/compose.yml config -q
       - name: QA, immutable build, deploy, smoke and rollback on failure
-        run: /srv/home/vitaloop-ua-migration/scripts/release.sh
+        run: /srv/infrastructure/vitaloop-ua/dev/release.sh
       - name: Confirm local DEV routes
         run: |
           for route in /healthz / /tarify/ /api/health/ready /api/v1/health/ready; do
