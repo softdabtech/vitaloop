@@ -28,6 +28,7 @@ jobs:
         run: |
           test -x /srv/infrastructure/vitaloop-ua/dev/release.sh
           bash -n /srv/infrastructure/vitaloop-ua/dev/release.sh
+          test -s /srv/projects/vitaloop-ua/dev/mac-dev-20261202/site/index.html
           docker compose -f /srv/home/vitaloop-ua-migration/compose/compose.yml config -q
       - name: QA, immutable build, deploy, smoke and rollback on failure
         run: /srv/infrastructure/vitaloop-ua/dev/release.sh
