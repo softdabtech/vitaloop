@@ -21,6 +21,8 @@ jobs:
     runs-on: [self-hosted, Linux, X64, mac-dev, isolated]
     environment: mac-dev
     timeout-minutes: 25
+    env:
+      LC_ALL: C
     steps:
       - name: Checkout workflow revision
         uses: actions/checkout@v4
