@@ -1,0 +1,33 @@
+name: Mac DEV UA release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-dev-ua-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: [self-hosted, Linux, X64, mac-dev, isolated]
+    environment: mac-dev
+    timeout-minutes: 25
+    steps:
+      - name: Checkout workflow revision
+        uses: actions/checkout@v4
+      - name: Verify local release script
+        run: |
+          test -x /srv/home/vitaloop-ua-migration/scripts/release.sh
+          bash -n /srv/home/vitaloop-ua-migration/scripts/release.sh
+          docker compose -f /srv/home/vitaloop-ua-migration/compose/compose.yml config -q
+      - name: QA, immutable build, deploy, smoke and rollback on failure
+        run: /srv/home/vitaloop-ua-migration/scripts/release.sh
+      - name: Confirm local DEV routes
+        run: |
+          for route in /healthz / /tarify/ /api/health/ready /api/v1/health/ready; do
+            curl --fail --silent --show-error "http://127.0.0.1:18902$route" > /dev/null
+          done
+          docker inspect vitaloop-ua-dev-web --format '{{.State.Health.Status}}' | grep -qx healthy
