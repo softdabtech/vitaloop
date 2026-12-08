@@ -19,7 +19,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 RUN printf '{"git_sha":"%s","dirty":false,"release_id":"%s","built_at":"%s"}\n' \
-  "$GIT_SHA" "$RELEASE_ID" "$BUILD_TIMESTAMP" > /build-info.json
+  "$GIT_SHA" "$RELEASE_ID" "$BUILD_TIMESTAMP" > /app/build-info.json
 
 EXPOSE 8000
 

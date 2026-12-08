@@ -1,8 +1,10 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi import HTTPException
+from fastapi.responses import FileResponse
 from fastapi.exceptions import RequestValidationError
 from contextlib import asynccontextmanager
+from pathlib import Path
 from app.errors import http_exception_handler, validation_exception_handler
 from app.config import settings
 from app.middleware.request_context import RequestContextMiddleware
@@ -84,6 +86,14 @@ app = FastAPI(
     description="Biohacking-as-a-Service backend",
     lifespan=lifespan,
 )
+
+@app.get("/build-info.json", include_in_schema=False)
+async def runtime_build_info():
+    build_info_path = Path(__file__).resolve().parents[1] / "build-info.json"
+    if not build_info_path.is_file():
+        raise HTTPException(status_code=404, detail="Build information is unavailable")
+    return FileResponse(build_info_path, media_type="application/json")
+
 
 app.add_exception_handler(HTTPException, http_exception_handler)
 app.add_exception_handler(RequestValidationError, validation_exception_handler)
