@@ -10,6 +10,7 @@ import { getAttributionEventParams, getAttributionMetadata, getSignupUserMetadat
 import toast from 'react-hot-toast'
 import { ArrowLeft, Eye, EyeOff } from 'lucide-react'
 import Seo from '../components/Seo.jsx'
+import { getAuthLocale } from '../lib/locale.js'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -569,10 +570,7 @@ export default function Login() {
   const { signInWithEmail, signUpWithEmail, signInWithGoogle, resetPassword, signOut } = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const isUaAuth =
-    searchParams.get('lang') === 'uk' ||
-    searchParams.get('locale') === 'uk' ||
-    (typeof window !== 'undefined' && window.location.hostname.toLowerCase() === 'ua.vitaloop.today')
+  const isUaAuth = getAuthLocale() === 'uk'
   const copy = isUaAuth ? AUTH_COPY.uk : AUTH_COPY.en
   const siteHomePath = isUaAuth && typeof window !== 'undefined' && window.location.hostname.toLowerCase() !== 'ua.vitaloop.today'
     ? '/ua'
