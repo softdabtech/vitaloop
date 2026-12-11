@@ -5,12 +5,15 @@ import { buildNewSignupDestination } from './subscriptionFlow.js'
 describe('payment provider is selected by hostname', () => {
   it('uses Creem for vitaloop.today regardless of locale preference', () => {
     expect(billingProviderForHostname('vitaloop.today')).toBe('creem')
-    expect(billingProviderForHostname('app.vitaloop.today')).toBe('creem')
+    expect(billingProviderForHostname('app.vitaloop.today', 'en')).toBe('creem')
   })
 
   it('uses WayForPay exclusively on the Ukrainian public hostname', () => {
     expect(billingProviderForHostname('ua.vitaloop.today')).toBe('wayforpay')
     expect(billingProviderForHostname('UA.VITALOOP.TODAY')).toBe('wayforpay')
+    // Shared app host is used by the UA public-site handoff.
+    expect(billingProviderForHostname('app.vitaloop.today', 'uk')).toBe('wayforpay')
+    expect(billingProviderForHostname('vitaloop.today', 'uk')).toBe('creem')
   })
 
   it('does not confuse lookalike domains with the Ukrainian service', () => {
