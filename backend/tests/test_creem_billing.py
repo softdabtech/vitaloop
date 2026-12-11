@@ -79,3 +79,62 @@ async def test_paid_webhook_uses_metadata_and_stores_only_billing_identifiers(mo
         "creem_customer_id": "cust_123", "creem_subscription_id": "sub_123",
         "creem_product_id": "prod_month",
     })]
+
+
+@pytest.mark.asyncio
+async def test_creem_trialing_persists_trial_instead_of_premature_active(monkeypatch):
+    calls = []
+
+    async def find_subscription(_subscription_id):
+        return None
+
+    async def upsert(user_id, **kwargs):
+        calls.append((user_id, kwargs))
+
+    monkeypatch.setattr(settings, "creem_monthly_product_id", "prod_month")
+    monkeypatch.setattr(creem.svc, "get_subscription_by_creem_subscription_id", find_subscription)
+    monkeypatch.setattr(creem.svc, "upsert_user_subscription_row", upsert)
+
+    await creem._apply_paid_subscription({
+        "id": "sub_trial",
+        "status": "trialing",
+        "metadata": {"vitaloop_user_id": "new-user"},
+        "product": {"id": "prod_month"},
+        "customer": {"id": "cust_abc"},
+        "current_period_start_date": "2026-12-11T00:00:00Z",
+        "current_period_end_date": "2026-12-14T00:00:00Z",
+    }, trialing=True)
+
+    assert len(calls) == 1
+    user_id, payload = calls[0]
+    assert user_id == "new-user"
+    assert payload["plan_name"] == "personal"
+    assert payload["status"] == "trialing"
+    assert payload["creem_subscription_id"] == "sub_trial"
+    assert payload["current_period_end"] == "2026-12-14T00:00:00Z"
+
+
+@pytest.mark.asyncio
+async def test_creem_paid_transition_changes_trial_to_active(monkeypatch):
+    statuses = []
+
+    async def find_subscription(_subscription_id):
+        return {"user_id": "existing-user", "plan_name": "personal"}
+
+    async def upsert(_user_id, **kwargs):
+        statuses.append(kwargs["status"])
+
+    monkeypatch.setattr(settings, "creem_monthly_product_id", "prod_month")
+    monkeypatch.setattr(creem.svc, "get_subscription_by_creem_subscription_id", find_subscription)
+    monkeypatch.setattr(creem.svc, "upsert_user_subscription_row", upsert)
+
+    payload = {
+        "id": "sub_trial",
+        "product": {"id": "prod_month"},
+        "customer": {"id": "cust_abc"},
+        "current_period_end_date": "2027-01-14T00:00:00Z",
+    }
+    await creem._apply_paid_subscription(payload, trialing=True)
+    await creem._apply_paid_subscription(payload)
+
+    assert statuses == ["trialing", "active"]
