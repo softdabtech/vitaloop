@@ -87,7 +87,7 @@ def resolve_entitlements_from_data(
 
     is_paid, billing_status, plan_key, source, cancel_at_period_end = _is_paid_subscription(active_sub, account)
     is_premium = bool(global_role != 'end_user' or is_paid)
-    is_trial = billing_status == 'trialing'
+    is_trial = is_paid and billing_status == 'trialing'
     is_past_due = billing_status == 'past_due'
 
     features = {
