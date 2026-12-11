@@ -92,3 +92,59 @@ async def test_new_creem_subscription_does_not_update_manual_row(monkeypatch):
     assert ("creem_subscription_id","sub-new") in conditions
     assert any(c[0]=="insert" for c in calls)
     assert not any(c[0]=="update" for c in calls)
+
+
+@pytest.mark.asyncio
+async def test_trialing_event_grants_time_bounded_nutritionist(monkeypatch):
+    writes = []
+    provisioned = []
+    async def none(_): return None
+    async def upsert(uid, **kwargs): writes.append((uid, kwargs))
+    async def provision(uid): provisioned.append(uid)
+    monkeypatch.setattr(creem.svc, "get_subscription_by_creem_subscription_id", none)
+    monkeypatch.setattr(creem.svc, "upsert_user_subscription_row", upsert)
+    monkeypatch.setattr(creem, "_ensure_paid_nutritionist_workspace", provision)
+    await creem._apply_paid_subscription({
+        "id": "sub_trial",
+        "status": "trialing",
+        "metadata": {"vitaloop_user_id": "new-practitioner"},
+        "product": {"id": "prod_nutritionist_monthly"},
+        "customer": {"id": "customer_1"},
+        "current_period_end_date": "2099-01-03T00:00:00Z",
+    }, trialing=True)
+    assert writes[0][0] == "new-practitioner"
+    assert writes[0][1]["status"] == "trialing"
+    assert writes[0][1]["plan_name"] == "nutritionist"
+    assert writes[0][1]["current_period_end"] == "2099-01-03T00:00:00Z"
+    assert provisioned == ["new-practitioner"]
+
+
+@pytest.mark.asyncio
+async def test_unmatched_creem_trial_event_is_retryable(monkeypatch):
+    async def none(_): return None
+    monkeypatch.setattr(creem.svc, "get_subscription_by_creem_subscription_id", none)
+    with pytest.raises(HTTPException) as exc:
+        await creem._apply_paid_subscription({
+            "id": "sub_missing_user",
+            "product": {"id": "prod_essential_monthly"},
+            "current_period_end_date": "2099-01-03T00:00:00Z",
+        }, trialing=True)
+    assert exc.value.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_delayed_trial_cannot_downgrade_paid_subscription(monkeypatch):
+    writes = []
+    async def existing(_):
+        return {"user_id": "user-one", "plan_name": "biohacker",
+                "status": "active", "current_period_end": "2027-12-11T00:00:00Z"}
+    async def upsert(*args, **kwargs): writes.append(kwargs)
+    monkeypatch.setattr(creem.svc, "get_subscription_by_creem_subscription_id", existing)
+    monkeypatch.setattr(creem.svc, "upsert_user_subscription_row", upsert)
+    await creem._apply_paid_subscription({
+        "id": "sub_paid",
+        "metadata": {"vitaloop_user_id": "user-one"},
+        "product": {"id": "prod_biohacker_monthly"},
+        "current_period_end_date": "2027-12-10T00:00:00Z",
+    }, trialing=True)
+    assert not writes
