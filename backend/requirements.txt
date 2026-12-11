@@ -4,7 +4,7 @@ uvicorn[standard]==0.29.0
 python-multipart==0.0.9
 
 # Supabase
-supabase==2.4.2
+supabase==2.34.1
 
 # PDF text extraction for OpenAI PDF analysis path
 pypdf==4.2.0
