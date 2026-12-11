@@ -138,3 +138,22 @@ async def test_creem_paid_transition_changes_trial_to_active(monkeypatch):
     await creem._apply_paid_subscription(payload)
 
     assert statuses == ["trialing", "active"]
+
+
+@pytest.mark.asyncio
+async def test_unmatched_trial_is_retryable_not_silently_acknowledged(monkeypatch):
+    async def find_subscription(_subscription_id):
+        return None
+
+    monkeypatch.setattr(settings, "creem_monthly_product_id", "prod_month")
+    monkeypatch.setattr(creem.svc, "get_subscription_by_creem_subscription_id", find_subscription)
+
+    with pytest.raises(HTTPException) as exc:
+        await creem._apply_paid_subscription({
+            "id": "sub_out_of_order",
+            "status": "trialing",
+            "product": {"id": "prod_month"},
+            # Checkout event carrying vitaloop_user_id has not arrived yet.
+        }, trialing=True)
+
+    assert exc.value.status_code == 503
