@@ -68,6 +68,9 @@ export function useAuth() {
       password,
       options: {
         emailRedirectTo: options.emailRedirectTo || resolveEmailConfirmationRedirect(),
+        // Preserve optional signup attribution. Entitlements and product roles
+        // MUST continue to come from verified server-side billing, never metadata.
+        ...(options.data ? { data: options.data } : {}),
       },
     })
 
