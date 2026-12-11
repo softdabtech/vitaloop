@@ -10,6 +10,7 @@ import { openWayforpayCheckout } from '../lib/wayforpayCheckout.js'
 import api from '../lib/api.js'
 import { gaViewPricing, gaBeginCheckout, gaPurchase } from '../lib/analytics.js'
 import { isUkrainianLocale } from '../lib/locale.js'
+import { billingProviderForHostname } from '../lib/billingProvider.js'
 import '../styles/dashboard2026.css'
 
 const PREMIUM_FEATURES = {
@@ -78,7 +79,7 @@ export default function Subscription() {
   const { isPremium, subStatus, uploadCount, uploadLimit, uploadsRemaining, planName, loading, error, refresh } = useSubscription()
   const isUk = isUkrainianLocale()
   // Payment provider follows hostname, not a translation preference.
-  const useWayForPay = typeof window !== 'undefined' && window.location.hostname.toLowerCase() === 'ua.vitaloop.today'
+  const useWayForPay = billingProviderForHostname(typeof window !== 'undefined' ? window.location.hostname : '') === 'wayforpay'
   const displayPlan = CREEM_TIERS.find((item) => item.id === planName)?.name || (planName === 'personal' ? 'Biohacker' : 'Free')
   const statusLabel = isPremium ? (isUk ? 'Преміум активний' : `${displayPlan} active`) : (isUk ? 'Активний безкоштовний тариф' : 'Free plan active')
   const planLabel = isUk ? (isPremium ? 'Premium' : 'Безкоштовний') : (isPremium ? displayPlan : 'Free')
