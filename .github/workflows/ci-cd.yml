@@ -117,7 +117,8 @@ jobs:
     timeout-minutes: 20
     env:
       PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.playwright-browsers
-      VITE_SUPABASE_URL: ${{ secrets.PROD_VITE_SUPABASE_URL }}
+      # EN browser signs in through Mac GoTrue, not the retired managed project.
+      VITE_SUPABASE_URL: https://api.vitaloop.today
       VITE_SUPABASE_ANON_KEY: ${{ secrets.PROD_VITE_SUPABASE_ANON_KEY }}
     defaults:
       run:
