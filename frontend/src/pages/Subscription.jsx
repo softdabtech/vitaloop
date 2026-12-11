@@ -11,6 +11,7 @@ import api from '../lib/api.js'
 import { gaViewPricing, gaBeginCheckout, gaPurchase } from '../lib/analytics.js'
 import { isUkrainianLocale } from '../lib/locale.js'
 import { billingProviderForHostname } from '../lib/billingProvider.js'
+import { getAppBaseUrl } from '../lib/appUrl.js'
 import '../styles/dashboard2026.css'
 
 const PREMIUM_FEATURES = {
@@ -129,6 +130,38 @@ export default function Subscription() {
       setCheckoutPlan(null)
     }
   }
+
+  // The checkout redirect is NOT proof of payment. Wait for the signed
+  // webhook to update server-authoritative entitlements before moving the user
+  // into their assigned cabinet. The expected tier only guards navigation.
+  useEffect(() => {
+    if (typeof window === 'undefined' || useWayForPay || loading || error) return
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('upgraded') !== 'true') return
+    const expectedTier = params.get('expect_tier')
+    if (!['essential', 'biohacker', 'nutritionist'].includes(expectedTier)) return
+    if (!isPremium || !['active', 'trialing'].includes(String(subStatus || '').toLowerCase())) return
+    if (planName !== expectedTier) return
+
+    const baseUrl = getAppBaseUrl().replace(/\/$/, '')
+    const target = expectedTier === 'essential' ? '/dashboard' : '/pro/'
+    window.location.assign(`${baseUrl}${target}`)
+  }, [useWayForPay, loading, error, isPremium, subStatus, planName])
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || useWayForPay) return undefined
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('upgraded') !== 'true' || !params.get('expect_tier')) return undefined
+    let attempts = 0
+    const timer = window.setInterval(() => {
+      if (++attempts >= 12) {
+        window.clearInterval(timer)
+        return
+      }
+      refresh()
+    }, 2500)
+    return () => window.clearInterval(timer)
+  }, [useWayForPay, refresh])
 
   useEffect(() => {
     if (loading) return
