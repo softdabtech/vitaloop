@@ -77,6 +77,8 @@ function FeatureList({ items }) {
 export default function Subscription() {
   const { isPremium, subStatus, uploadCount, uploadLimit, uploadsRemaining, planName, loading, error, refresh } = useSubscription()
   const isUk = isUkrainianLocale()
+  // Payment provider follows hostname, not a translation preference.
+  const useWayForPay = typeof window !== 'undefined' && window.location.hostname.toLowerCase() === 'ua.vitaloop.today'
   const displayPlan = CREEM_TIERS.find((item) => item.id === planName)?.name || (planName === 'personal' ? 'Biohacker' : 'Free')
   const statusLabel = isPremium ? (isUk ? 'Преміум активний' : `${displayPlan} active`) : (isUk ? 'Активний безкоштовний тариф' : 'Free plan active')
   const planLabel = isUk ? (isPremium ? 'Premium' : 'Безкоштовний') : (isPremium ? displayPlan : 'Free')
@@ -178,7 +180,7 @@ export default function Subscription() {
   async function handleCancelSubscription() {
     setCancelling(true)
     try {
-      if (isUk) {
+      if (useWayForPay) {
         await api.post('/wayforpay/cancel')
         toast.success('Підписку скасовано. Premium залишиться активним до кінця поточного періоду.')
         refresh()
@@ -230,7 +232,7 @@ export default function Subscription() {
             </p>
           </div>
           {!isPremium && (
-            isUk ? (
+            useWayForPay ? (
               <div className="grid w-full gap-3 sm:w-auto sm:min-w-[260px]">
               <button
                 type="button"
@@ -370,7 +372,7 @@ export default function Subscription() {
               : 'Your subscription is active. Review billing history or manage your Creem subscription.'}
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
-            {!isUk && (
+            {!useWayForPay && (
               <button type="button" onClick={handleManageBilling} className="cabinet-btn cabinet-btn--secondary min-h-11">
                 {isUk ? 'Керувати оплатою' : 'Manage billing'}
               </button>
