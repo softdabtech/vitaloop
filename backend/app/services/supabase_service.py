@@ -160,12 +160,28 @@ def _clean(value: str) -> str:
     return (value or "").strip()
 
 
+_OPAQUE_SUPABASE_KEY_PREFIXES = ("sb_secret_", "sb_publishable_")
+
+
+def _is_opaque_supabase_api_key(key: str) -> bool:
+    return _clean(key).startswith(_OPAQUE_SUPABASE_KEY_PREFIXES)
+
+
+def _remove_authorization_header(headers: Any) -> None:
+    """Remove Authorization case-insensitively from an SDK header mapping."""
+    if not hasattr(headers, "pop"):
+        return
+    for name in tuple(headers):
+        if str(name).lower() == "authorization":
+            headers.pop(name, None)
+
+
 def _rest_headers() -> Dict[str, str]:
     key = _clean(settings.active_supabase_service_key)
-    return {
-        "apikey": key,
-        "Authorization": f"Bearer {key}",
-    }
+    headers = {"apikey": key}
+    if not _is_opaque_supabase_api_key(key):
+        headers["Authorization"] = f"Bearer {key}"
+    return headers
 
 
 def _is_valid_uuid(value: str) -> bool:
@@ -273,7 +289,11 @@ def _is_invalid_api_key_error(ex: Exception) -> bool:
 
 
 def _build_supabase_client(supabase_url: str, supabase_key: str) -> Client:
-    return create_client(supabase_url, supabase_key)
+    client = create_client(supabase_url, supabase_key)
+    if _is_opaque_supabase_api_key(supabase_key):
+        _remove_authorization_header(client.options.headers)
+        _remove_authorization_header(getattr(client.auth, "_headers", None))
+    return client
 
 
 def _init_supabase_client() -> Client:
@@ -285,7 +305,7 @@ def _init_supabase_client() -> Client:
     try:
         return _build_supabase_client(supabase_url, supabase_key)
     except Exception as ex:
-        _logger.error("Failed to initialize Supabase client: %s", ex)
+        _logger.error("Failed to initialize Supabase client: %s", type(ex).__name__)
         if _is_invalid_api_key_error(ex):
             raise RuntimeError("SUPABASE_SDK_INVALID_API_KEY") from ex
         raise
