@@ -24,7 +24,7 @@ import { test, expect, type Page, type Route } from '@playwright/test'
 // frontend/src/lib/todayViewModel.js) — not invented shapes.
 
 const LOCAL_BASE = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:5173'
-const SUPABASE_AUTH_STORAGE_KEY = 'sb-bfjxkzydonhwmafnyktt-auth-token'
+const SUPABASE_AUTH_STORAGE_KEY = `sb-${new URL(process.env.VITE_SUPABASE_URL || 'https://bfjxkzydonhwmafnyktt.supabase.co').hostname.split('.')[0]}-auth-token`
 
 const DEFAULT_ENTITLEMENTS_FREE = {
   is_premium: false,
