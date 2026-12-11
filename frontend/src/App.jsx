@@ -188,6 +188,7 @@ function NewEnAccountPlanGate({ children, allowPlanSelection = false }) {
   const needsPlan = requiresNewEnSubscription(user, typeof window !== 'undefined' ? window.location.hostname : '')
   const { data: entitlements, isLoading, isError, error, refetch } = useUserEntitlements({
     enabled: needsPlan && !authLoading && !allowPlanSelection,
+    userId: user?.id ?? null,
   })
 
   if (authLoading || !needsPlan || allowPlanSelection) return children
