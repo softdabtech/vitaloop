@@ -122,9 +122,10 @@ export const useLabResults = (uploadId) =>
   })
 
 // User entitlements (subscriptions, features)
-export const useUserEntitlements = () =>
+export const useUserEntitlements = ({ enabled = true } = {}) =>
   useQuery({
     queryKey: ['user-entitlements'],
+    enabled,
     queryFn: async () => {
       const freeEntitlements = {
         is_premium: false,
