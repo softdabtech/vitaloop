@@ -11,8 +11,8 @@ describe('payment provider is selected by hostname', () => {
   it('uses WayForPay exclusively on the Ukrainian public hostname', () => {
     expect(billingProviderForHostname('ua.vitaloop.today')).toBe('wayforpay')
     expect(billingProviderForHostname('UA.VITALOOP.TODAY')).toBe('wayforpay')
-    // Shared app host is used by the UA public-site handoff.
-    expect(billingProviderForHostname('app.vitaloop.today', 'uk')).toBe('wayforpay')
+    // The EN cabinet stays on Creem even if a user selects Ukrainian UI language.
+    expect(billingProviderForHostname('app.vitaloop.today', 'uk')).toBe('creem')
     expect(billingProviderForHostname('vitaloop.today', 'uk')).toBe('creem')
   })
 
