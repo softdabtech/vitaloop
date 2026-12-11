@@ -281,7 +281,7 @@ async def _select_first_by_id_with_fallback(table: str, columns: str, user_id: s
 
 
 def _missing_key_error_message() -> str:
-    return "Supabase is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY."
+    return "Supabase is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY)."
 
 
 def _is_invalid_api_key_error(ex: Exception) -> bool:
