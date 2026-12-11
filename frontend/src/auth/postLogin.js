@@ -102,9 +102,15 @@ function resolveLocalProductPath(mePayload, normalizedReturnUrl) {
 export async function resolvePostLoginDestination(returnUrl = null) {
   const normalized = normalizeReturnUrl(returnUrl)
   const assessmentClaimed = await claimPendingPublicAssessment()
-  const effectiveReturnUrl = assessmentClaimed
-    ? '/lab-plan?source=symptom-intake'
-    : normalized
+  // A fresh signup must reach plan selection before any pending symptom
+  // assessment handoff. Keep the claimed assessment server-side for later.
+  const signupGate = normalized?.startsWith('/subscription?')
+    && new URLSearchParams(normalized.split('?')[1]).get('source') === 'signup'
+  const effectiveReturnUrl = signupGate
+    ? normalized
+    : assessmentClaimed
+      ? '/lab-plan?source=symptom-intake'
+      : normalized
   let authMe = null
   let authMeFailed = false
 
