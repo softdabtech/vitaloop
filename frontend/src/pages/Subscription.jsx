@@ -80,7 +80,7 @@ export default function Subscription() {
   const { isPremium, subStatus, uploadCount, uploadLimit, uploadsRemaining, planName, loading, error, refresh } = useSubscription()
   const isUk = isUkrainianLocale()
   // Payment provider follows hostname, not a translation preference.
-  const useWayForPay = billingProviderForHostname(typeof window !== 'undefined' ? window.location.hostname : '', isUk ? 'uk' : 'en') === 'wayforpay'
+  const useWayForPay = billingProviderForHostname(typeof window !== 'undefined' ? window.location.hostname : '') === 'wayforpay'
   const displayPlan = CREEM_TIERS.find((item) => item.id === planName)?.name || (planName === 'personal' ? 'Biohacker' : 'Free')
   const statusLabel = isPremium
     ? (subStatus === 'trialing' ? `${displayPlan} trial active` : (isUk ? 'Преміум активний' : `${displayPlan} active`))
