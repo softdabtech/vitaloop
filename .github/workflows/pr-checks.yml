@@ -113,7 +113,8 @@ jobs:
             src/api/interventions.test.js \
             src/hooks/useAuth.test.jsx \
             src/lib/billingProvider.test.js \
-            src/lib/appUrl.test.js
+            src/lib/appUrl.test.js \
+            src/lib/newSignupGate.test.js
 
       - name: Lint
         run: npm run lint
