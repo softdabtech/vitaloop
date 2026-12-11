@@ -575,6 +575,9 @@ export default function Login() {
     searchParams.get('locale') === 'uk' ||
     (typeof window !== 'undefined' && window.location.hostname.toLowerCase() === 'ua.vitaloop.today')
   const copy = isUaAuth ? AUTH_COPY.uk : AUTH_COPY.en
+  // Do not advertise an OAuth provider which Mac GoTrue has not enabled.
+  // Enable only after Google Client ID/Secret and callback validation pass.
+  const googleAuthEnabled = import.meta.env.VITE_GOOGLE_AUTH_ENABLED === 'true'
   const siteHomePath = isUaAuth && typeof window !== 'undefined' && window.location.hostname.toLowerCase() !== 'ua.vitaloop.today'
     ? '/ua'
     : '/'
@@ -1230,7 +1233,7 @@ export default function Login() {
           </form>
 
           {/* Divider */}
-          {!isForgot && (
+          {!isForgot && googleAuthEnabled && (
             <>
               <div style={{
                 display: 'flex', alignItems: 'center', gap: 12, margin: '20px 0',
