@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth.js'
 import { supabase } from '../lib/supabase.js'
 import { navigateToResolvedPath, resolvePostLoginDestination } from '../auth/postLogin.js'
+import { buildNewAccountSubscriptionPath } from '../lib/subscriptionFlow.js'
 import { notifyRegistrationAlert, sendWelcomeEmail } from '../auth/registrationAlert.js'
 import { trackFunnelEvent } from '../lib/funnel.js'
 import { gaSignUp, gaLogin, gaSignupCompleted, gaSignupStarted } from '../lib/analytics.js'
@@ -754,23 +755,17 @@ export default function Login() {
       ...getAttributionMetadata(),
     }, { oncePerSession: true })
 
-    const returnUrl = searchParams.get('returnUrl')
+    const returnUrl = buildNewAccountSubscriptionPath(searchParams.get('returnUrl'))
 
     if (authData?.session?.access_token) {
       await notifyRegistrationAlert('email_signup')
       await sendWelcomeEmail()
       import('./UserDashboard.jsx').catch(() => {})
-      if (returnUrl) {
-        toast.success(copy.accountCreatedRedirect)
-        const destination = await resolvePostLoginDestination(returnUrl)
-        navigateToResolvedPath(navigate, destination)
-        return
-      }
-
-      // A new account must encounter the subscription step before onboarding.
-      // This is a UI handoff only; server-side entitlement enforcement is separate.
+      // All new email accounts reach the subscription step, even if an
+      // arbitrary returnUrl was supplied from a pre-auth route.
       toast.success(copy.accountCreatedRedirect)
-      navigate('/subscription?source=signup', { replace: true })
+      const destination = await resolvePostLoginDestination(returnUrl)
+      navigateToResolvedPath(navigate, destination)
       return
     }
 
@@ -819,7 +814,7 @@ export default function Login() {
     const fn = isSignUp ? signUpWithEmail : signInWithEmail
     const { data: authData, error } = await (isSignUp
       ? fn(normalizedEmail, password, {
-        emailRedirectTo: resolveEmailConfirmationRedirect(returnUrl),
+        emailRedirectTo: resolveEmailConfirmationRedirect(isSignUp ? buildNewAccountSubscriptionPath(returnUrl) : returnUrl),
         data: getSignupUserMetadata(),
       })
       : fn(normalizedEmail, password))
