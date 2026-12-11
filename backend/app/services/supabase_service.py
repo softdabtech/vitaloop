@@ -1923,7 +1923,7 @@ async def get_user_active_subscription(user_id: str) -> Optional[Dict]:
         lambda: supabase.table("subscriptions")
         .select("plan_name, status, current_period_end, cancel_at_period_end, billing_provider, wayforpay_order_reference, creem_customer_id, creem_subscription_id, creem_product_id")
         .eq("user_id", user_id)
-        .in_("status", ["active", "past_due", "paused"])
+        .in_("status", ["active", "trialing", "past_due", "paused"])
         .order("updated_at", desc=True)
         .limit(1)
         .execute(),
@@ -2000,7 +2000,7 @@ async def get_active_subscriptions_by_user_ids(user_ids: List[str]) -> Dict[str,
         lambda: supabase.table("subscriptions")
         .select("user_id, plan_name, status, current_period_end, cancel_at_period_end, updated_at")
         .in_("user_id", ids)
-        .in_("status", ["active", "past_due", "paused"])
+        .in_("status", ["active", "trialing", "past_due", "paused"])
         .order("updated_at", desc=True)
         .execute(),
         label="get_active_subscriptions_by_user_ids",
