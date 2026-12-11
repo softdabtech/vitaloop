@@ -138,7 +138,7 @@ jobs:
         run: npm ci
 
       - name: Run completion UI Vitest tests
-        run: npx --no-install vitest run src/pages/ProtocolPage.test.jsx src/api/interventions.test.js src/hooks/useAuth.test.jsx src/lib/billingProvider.test.js src/lib/appUrl.test.js src/lib/newSignupGate.test.js src/hooks/useSubscription.test.jsx
+        run: npx --no-install vitest run src/pages/ProtocolPage.test.jsx src/api/interventions.test.js src/hooks/useAuth.test.jsx src/lib/billingProvider.test.js src/lib/appUrl.test.js src/lib/newSignupGate.test.js src/hooks/useSubscription.test.jsx src/lib/googleAuthAvailability.test.js
 
       - name: Lint
         run: npm run lint
