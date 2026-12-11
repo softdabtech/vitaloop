@@ -266,6 +266,29 @@ async def _apply_paid_subscription(payload: dict[str, Any], *, trialing: bool = 
     # create an effectively indefinite active subscription from that event;
     # subscription.paid carries the actual server-side billing period.
     if not period_end:
+        # A trial checkout may complete before Creem sends subscription.trialing.
+        # Persist the signed checkout's user/subscription binding without granting
+        # access: provider-managed entitlement requires a valid period end.
+        # The later signed subscription.trialing event can now resolve its owner
+        # even when Creem omits user metadata on subscription events.
+        if trialing and presented_user and not existing:
+            await svc.upsert_user_subscription_row(
+                user_id,
+                plan_name=plan_name,
+                status="trialing",
+                billing_provider="creem",
+                creem_customer_id=_entity_id(customer),
+                creem_subscription_id=subscription_id,
+                creem_product_id=product_id,
+            )
+            logger.info("creem_trial_pending_period_linked subscription_id=%s", subscription_id)
+            return
+        if trialing:
+            # A trial without a provider-authoritative expiry grants no access.
+            # If no checkout binding exists yet, retry this event.
+            if not existing:
+                raise HTTPException(status_code=503, detail="Trial period is not available yet")
+            return
         logger.warning("creem_paid_event_missing_period subscription_id=%s", subscription_id)
         return
     try:
