@@ -106,7 +106,14 @@ async def create_checkout(
         raise HTTPException(status_code=400, detail="Account identity is incomplete")
 
     product_id = _product_id_for(body.tier, body.plan)
-    checkout = await _creem_request("POST", "/checkouts", payload={
+    # Only first-time subscribers qualify for the 3-day trial. An existing
+    # paid or former trial subscription must never receive another trial.
+    history = await svc.get_user_subscription_history(user_id)
+    trial_eligible = not any(
+        str(row.get("plan_name") or "").strip().lower() not in {"", "free"}
+        for row in history
+    )
+    checkout_payload = {
         "product_id": product_id,
         # Dedupe accidental repeated clicks for five minutes, but allow a
         # genuinely new checkout on a later visit (including future renewals).
@@ -123,7 +130,12 @@ async def create_checkout(
                 "label": "I agree to the [VITALOOP Terms](https://vitaloop.today/terms/), [Privacy Policy](https://vitaloop.today/privacy-policy/), [Refund Policy](https://vitaloop.today/refund-policy/), and [Creem Buyer Terms](https://www.creem.io/buyer-terms)",
             },
         }],
-    })
+    }
+    if trial_eligible:
+        # Supported by Creem's per-checkout trial option; card collection is
+        # managed by Creem, never by VITALOOP.
+        checkout_payload["trial_period_days"] = 3
+    checkout = await _creem_request("POST", "/checkouts", payload=checkout_payload)
     checkout_url = checkout.get("checkout_url")
     if not checkout_url:
         logger.error("creem_checkout_missing_url user_id=%s", user_id)
@@ -216,7 +228,7 @@ async def _ensure_paid_nutritionist_workspace(user_id: str) -> None:
         raise
 
 
-async def _apply_paid_subscription(payload: dict[str, Any]) -> None:
+async def _apply_paid_subscription(payload: dict[str, Any], *, trialing: bool = False) -> None:
     product = payload.get("product") or {}
     subscription = payload.get("subscription") or payload
     customer = payload.get("customer") or {}
@@ -244,6 +256,9 @@ async def _apply_paid_subscription(payload: dict[str, Any]) -> None:
         plan_name = str(existing.get("plan_name") or "")
     if not user_id or not plan_name or not subscription_id:
         logger.warning("creem_webhook_unmatched_paid_subscription subscription_id=%s product_id=%s", subscription_id, product_id)
+        if trialing:
+            # An out-of-order trial event must be retried, not acknowledged.
+            raise HTTPException(status_code=503, detail="Trial event cannot be associated with an account")
         return
 
     period_end = subscription.get("current_period_end_date")
@@ -261,6 +276,9 @@ async def _apply_paid_subscription(payload: dict[str, Any]) -> None:
         logger.warning("creem_paid_event_invalid_period subscription_id=%s", subscription_id)
         return
 
+    if trialing and existing and str(existing.get("status") or "").lower() == "active":
+        # Delayed trial notifications cannot demote an already paid renewal.
+        return
     existing_end = (existing or {}).get("current_period_end")
     if existing_end:
         try:
@@ -280,7 +298,7 @@ async def _apply_paid_subscription(payload: dict[str, Any]) -> None:
     await svc.upsert_user_subscription_row(
         user_id,
         plan_name=plan_name,
-        status="active",
+        status="trialing" if trialing else "active",
         current_period_start=subscription.get("current_period_start_date"),
         current_period_end=period_end,
         cancel_at_period_end=False,
@@ -334,8 +352,16 @@ async def creem_webhook(request: Request):
         return {"status": "already_processed"}
 
     payload = event.get("object") or {}
-    if event_type in {"checkout.completed", "subscription.paid"}:
+    if event_type == "checkout.completed":
+        subscription = payload.get("subscription") or {}
+        if isinstance(subscription, dict) and subscription.get("status") == "trialing":
+            await _apply_paid_subscription(payload, trialing=True)
+        else:
+            await _apply_paid_subscription(payload)
+    elif event_type == "subscription.paid":
         await _apply_paid_subscription(payload)
+    elif event_type == "subscription.trialing":
+        await _apply_paid_subscription(payload, trialing=True)
     elif event_type == "subscription.canceled":
         await _apply_cancellation(payload)
     elif event_type in {"refund.created", "dispute.created"}:
@@ -343,7 +369,7 @@ async def creem_webhook(request: Request):
         # partial refunds and disputes affecting older transactions. Blind
         # revocation here could cancel a newer legitimate paid period.
         logger.warning("creem_billing_review_required event_id=%s event_type=%s", event_id, event_type)
-    elif event_type in {"subscription.expired", "subscription.paused", "subscription.update", "subscription.active", "subscription.trialing"}:
+    elif event_type in {"subscription.expired", "subscription.paused", "subscription.update", "subscription.active"}:
         logger.info("creem_webhook_received event_id=%s event_type=%s", event_id, event_type)
     else:
         logger.info("creem_webhook_ignored event_id=%s event_type=%s", event_id, event_type)
