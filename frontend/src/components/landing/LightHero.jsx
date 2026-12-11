@@ -88,7 +88,7 @@ export function LightHero() {
                     copy of the number; sourcing it removes that failure mode
                     here. */}
                 <div className="text-2xl font-bold text-slate-900">{CLIENT_PREMIUM_PLAN.monthly}/mo</div>
-                <div className="text-sm text-slate-600">Premium plan</div>
+                <div className="text-sm text-slate-600">Biohacker plan</div>
               </div>
               <div>
                 <div className="text-2xl font-bold text-emerald-600">1 upload</div>

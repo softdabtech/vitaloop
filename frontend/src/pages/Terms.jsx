@@ -1,4 +1,3 @@
-import { PREMIUM_PRICE_LABEL } from '../lib/pricing.js'
 import Seo from '../components/Seo.jsx'
 import Footer from '../components/landing/Footer.jsx'
 import { PageHeader } from '../components/landing/PageHeader.jsx'
@@ -21,7 +20,7 @@ export default function Terms() {
       <PageHeader />
       <main className="mx-auto w-full max-w-[720px] px-4 py-12 sm:px-6 lg:py-20">
       <h1 style={{ fontSize: 'var(--vtl-font-size-heading)', lineHeight: 'var(--vtl-line-height-heading)', fontWeight: 'var(--vtl-font-weight-bold)', color: 'var(--vtl-color-ink)', marginBottom: 12 }}>Terms of Service</h1>
-      <p style={{ color: 'var(--vtl-color-text-muted)', fontSize: 14, marginBottom: 32 }}>Last updated: October 19, 2026</p>
+      <p style={{ color: 'var(--vtl-color-text-muted)', fontSize: 14, marginBottom: 32 }}>Last updated: December 10, 2026</p>
 
       <section style={{ display: 'grid', gap: 24, fontSize: 15, lineHeight: 1.7, color: 'var(--vtl-color-ink-secondary)' }}>
         <div>
@@ -37,7 +36,7 @@ export default function Terms() {
         </div>
         <div>
           <h2 style={h2Style}>3. Subscription</h2>
-          <p>Premium is available as a recurring subscription at {PREMIUM_PRICE_LABEL} or $99.99 per year. The subscription renews automatically at the selected interval unless you cancel before renewal. The price, billing interval, applicable taxes, and total due are shown in checkout before you confirm payment.</p>
+          <p>The available international subscription tiers are Essential ($4.99/month or $49/year), Biohacker ($19.90/month or $199/year), and Nutritionist ($49.90/month or $499/year). Plans renew automatically at the selected billing interval unless canceled before renewal. The authoritative price, billing interval, applicable taxes, and amount due are displayed by Creem before you authorize payment.</p>
           <p>Creem acts as the merchant of record and contractual reseller for Premium purchases. Creem provides checkout and the customer portal, processes payment, calculates and remits applicable indirect taxes, and issues the payment confirmation and invoice. Your purchase is also subject to the <a href="https://www.creem.io/buyer-terms" target="_blank" rel="noreferrer" style={linkStyle}>Creem Buyer Terms</a>.</p>
           <p>We send only the account and transaction metadata needed for billing; we do not send symptoms, uploaded lab files, biomarker values, health reports, or protocol text to Creem. You can cancel through the account billing area or contact <a href="mailto:info@softdab.tech" style={linkStyle}>info@softdab.tech</a>. Access remains available through the end of the paid period unless a different outcome is required by law or confirmed in writing.</p>
         </div>

@@ -3,56 +3,20 @@ import { useState } from 'react'
 import { navigateToApp } from '../../lib/appUrl.js'
 import { Check } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth.js'
+import { LANDING_PRICING_PLANS } from '../../lib/pricing.js'
 import { useSubscription } from '../../hooks/useSubscription.js'
 import { buildSignupPath, buildSignupRedirect, buildSubscriptionPath, SUBSCRIPTION_PLAN_IDS } from '../../lib/subscriptionFlow.js'
 
-// Business pricing update 2026-09-02: Premium moved from $4.99/mo, $49.99/yr
-// to $9.99/mo, $99.99/yr. lib/pricing.js is the source of truth for the
-// Personal/Premium price and is what every paywall prompt (PaywallModal,
-// LockedFeatureOverlay, Upload.jsx, Terms.jsx) reads from — this component
-// still keeps its own copy/layout (points differ from LANDING_PRICING_PLANS's
-// feature list), so keep both numbers in sync if the price ever changes again.
+// Render only current Creem products, not the archived Premium catalog.
 const PRICING = {
-  monthly: [
-    {
-      name: 'Free',
-      price: '$0',
-      period: '/month',
-      description: 'Start the loop and test VITALOOP with one real report',
-      points: ['1 active lab upload', 'PDF, image, CSV/XLSX biomarker extraction', 'Basic Knowledge summary', 'Safety-aware flags', 'Core dashboard'],
-      cta: 'Try free',
-      featured: false,
-    },
-    {
-      name: 'Premium',
-      price: '$9.99',
-      period: '/month',
-      description: 'For people actively tracking labs, symptoms, and protocol response',
-      points: ['Unlimited uploads and retests', 'Full explainable Knowledge report', 'Priority action and retest plan', 'Weekly symptom check-ins', 'Progress and trend tracking', 'Protocol adaptation across cycles'],
-      cta: 'Upgrade',
-      featured: true,
-    },
-  ],
-  annual: [
-    {
-      name: 'Free',
-      price: '$0',
-      period: '/year',
-      description: 'Start the loop and test VITALOOP with one real report',
-      points: ['1 active lab upload', 'PDF, image, CSV/XLSX biomarker extraction', 'Basic Knowledge summary', 'Safety-aware flags', 'Core dashboard'],
-      cta: 'Try free',
-      featured: false,
-    },
-    {
-      name: 'Premium',
-      price: '$99.99',
-      period: '/year',
-      description: 'For people actively tracking labs, symptoms, and protocol response',
-      points: ['Unlimited uploads and retests', 'Full explainable Knowledge report', 'Priority action and retest plan', 'Weekly symptom check-ins', 'Progress and trend tracking', 'Save 17% vs monthly'],
-      cta: 'Upgrade',
-      featured: true,
-    },
-  ],
+  monthly: LANDING_PRICING_PLANS.map((plan) => ({
+    ...plan, price: plan.monthly, period: '/month',
+    description: plan.desc, points: plan.features.filter((f) => f.ok).map((f) => f.text),
+  })),
+  annual: LANDING_PRICING_PLANS.map((plan) => ({
+    ...plan, price: plan.yearly, period: '/year',
+    description: plan.desc, points: plan.features.filter((f) => f.ok).map((f) => f.text),
+  })),
 }
 
 export function InteractivePricing() {
@@ -61,12 +25,12 @@ export function InteractivePricing() {
   const [isAnnual, setIsAnnual] = useState(false)
   const plans = isAnnual ? PRICING.annual : PRICING.monthly
   const currentPlanName = planName || SUBSCRIPTION_PLAN_IDS.FREE
-  const rank = { free: 0, personal: 1, practitioner: 2 }
-  const currentRank = user ? (rank[currentPlanName] ?? 0) : -1
+  const rank = { free: 0, essential: 1, biohacker: 2, nutritionist: 3 }
+  const resolvedPlan = currentPlanName === 'personal' ? 'biohacker' : currentPlanName === 'practitioner' ? 'nutritionist' : currentPlanName
+  const currentRank = user ? (rank[resolvedPlan] ?? 0) : -1
 
   function getPlanId(plan) {
-    if (plan.name === 'Premium') return SUBSCRIPTION_PLAN_IDS.PERSONAL
-    return SUBSCRIPTION_PLAN_IDS.FREE
+    return plan.id
   }
 
   function handlePlanClick(plan) {
@@ -96,10 +60,8 @@ export function InteractivePricing() {
 
   return (
     <section id="pricing" className="relative py-24 px-4 sm:px-6 lg:px-8">
-      {/* max-w-4xl / md:grid-cols-2: down from a 3-card grid now that Pro
-          Premium is gone — a leftover 3-column track would leave a bare gap
-          next to two cards instead of centering them. */}
-      <div className="max-w-4xl mx-auto">
+      {/* Four canonical plan cards (Free, Essential, Biohacker, Nutritionist). */}
+      <div className="max-w-7xl mx-auto">
         {/* Header */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -154,12 +116,12 @@ export function InteractivePricing() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
             transition={{ duration: 0.4 }}
-            className="grid md:grid-cols-2 gap-8"
+            className="grid md:grid-cols-2 xl:grid-cols-4 gap-5"
           >
             {plans.map((plan, i) => {
               const planId = getPlanId(plan)
               const planRank = rank[planId] ?? 0
-              const isCurrentPlan = user && planId !== SUBSCRIPTION_PLAN_IDS.FREE && planId === currentPlanName
+              const isCurrentPlan = user && planId !== SUBSCRIPTION_PLAN_IDS.FREE && planId === resolvedPlan
               const isDisabled = user ? planRank <= currentRank : false
 
               return (

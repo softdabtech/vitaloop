@@ -691,7 +691,7 @@ export default function ForNutritionists() {
             </button>
           </motion.div>
 
-          {/* Practitioner Premium card — highlighted */}
+          {/* Nutritionist card — highlighted */}
           <motion.div
             variants={fadeUp} custom={0.08} initial="hidden" whileInView="visible" viewport={{ once: true }}
             className="relative w-full max-w-sm rounded-3xl border border-emerald-200 bg-emerald-50 p-8 shadow-[0_0_40px_rgba(16,185,129,0.08)] backdrop-blur-sm"
@@ -701,17 +701,17 @@ export default function ForNutritionists() {
                   Recommended
               </span>
             </div>
-            <div className="mb-1 text-xs font-bold uppercase tracking-widest text-emerald-600">Practitioner Premium</div>
+            <div className="mb-1 text-xs font-bold uppercase tracking-widest text-emerald-600">Nutritionist</div>
             <div className="mb-1 flex items-end gap-1">
-              <span className="text-4xl font-bold text-slate-900">$29</span>
+              <span className="text-4xl font-bold text-slate-900">$49.90</span>
               <span className="mb-1 text-sm text-slate-600">/month</span>
             </div>
-            <div className="mb-5 text-sm text-slate-600">or $299/year — save 17%</div>
+            <div className="mb-5 text-sm text-slate-600">or $499/year — save 17%</div>
             <ul className="mb-8 space-y-3">
               {[
                 'Unlimited analyses',
                 'Full biomarker-driven protocols',
-                'Multiple active patients',
+                'Up to 10 client profiles',
                 'CRM workflows and task tracking',
                 'Longitudinal biomarker trends',
                 'Weekly patient check-ins',

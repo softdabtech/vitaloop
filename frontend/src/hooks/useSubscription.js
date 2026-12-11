@@ -10,9 +10,9 @@ export function useSubscription() {
   const { data: dashboardSummary, isLoading: dashboardLoading } = useDashboardSummary()
   const resolved = data || {}
   const premium = Boolean(resolved.is_premium)
-  const uploadLimit = premium ? Infinity : (resolved.features?.upload_limit ?? 1)
+  const uploadLimit = resolved.features?.upload_limit ?? (premium ? Infinity : 1)
   const uploadCount = Number(dashboardSummary?.stats?.total_uploads || 0)
-  const uploadsRemaining = premium ? Infinity : Math.max(0, uploadLimit - uploadCount)
+  const uploadsRemaining = uploadLimit === Infinity ? Infinity : Math.max(0, uploadLimit - uploadCount)
 
   return {
     subStatus: String(resolved.billing_status || 'free').toLowerCase(),

@@ -738,42 +738,20 @@ export const HELP_ARTICLES = {
     content: [
       {
         type: 'intro',
-        text: 'VITALOOP currently focuses on two user-facing access levels: Free and Premium.',
+        text: 'VITALOOP offers Free and three active Creem subscription tiers: Essential, Biohacker and Nutritionist.',
       },
       {
         type: 'plan-table',
         plans: [
-          {
-            name: 'Free',
-            price: '$0/month',
-            color: '#64748b',
-            features: [
-              '1 active lab upload',
-              'Structured biomarker summary',
-              'Priority findings identified',
-              'Basic dashboard',
-              'Standard analysis',
-            ],
-          },
-          {
-            name: 'Premium',
-            price: '$9.99/month',
-            color: '#1d9e75',
-            badge: 'Most popular',
-            features: [
-              'Unlimited uploads & retests',
-              'Structured supplement guidance',
-              'Weekly check-ins',
-              'Progress timeline tracking',
-              'Protocol adaptation',
-              'Priority support',
-            ],
-          },
+          { name: 'Free', price: '$0', color: '#64748b', features: ['1 starter upload', 'Basic report'] },
+          { name: 'Essential', price: '$4.99/month · $49/year', color: '#1d9e75', features: ['3 uploads/month', '1 profile', 'Basic Clinical Engine'] },
+          { name: 'Biohacker', price: '$19.90/month · $199/year', color: '#1d9e75', features: ['Unlimited uploads', 'Full Clinical Engine', 'Trends and PDF reports'] },
+          { name: 'Nutritionist', price: '$49.90/month · $499/year', color: '#1d9e75', features: ['Full clinical suite', '10 client profiles', 'Practitioner workspace'] },
         ],
       },
       {
         type: 'paragraph',
-        text: 'All plans use the same analysis-quality principles. Premium unlocks longitudinal tracking, fuller evidence-aware reports, action planning, and weekly check-ins.',
+        text: 'All tiers follow the same educational and safety principles. Select a tier according to lab usage and practitioner needs. Taxes and total are shown at checkout.',
       },
     ],
   },
@@ -781,21 +759,21 @@ export const HELP_ARTICLES = {
   'upgrading-to-premium': {
     id: 'upgrading-to-premium',
     section: 'billing',
-    title: 'Upgrading to Premium',
+    title: 'Choosing a Paid Plan',
     readTime: '2 min',
     related: ['plans-pricing', 'managing-subscription', 'billing-issues'],
     content: [
       {
         type: 'intro',
-        text: 'Upgrade to Premium to unlock unlimited uploads, fuller evidence-aware reports, action planning, and longitudinal tracking.',
+        text: 'Choose Essential, Biohacker or Nutritionist according to the features you need.',
       },
       {
         type: 'steps',
         items: [
           { title: 'Open the Subscription page', body: 'Go to Settings → Subscription, or click the **"Upgrade"** button that appears when you try to access a Premium feature.' },
-          { title: 'Choose a plan', body: 'Choose monthly or annual Premium and continue to Creem’s secure checkout.' },
+          { title: 'Choose a plan', body: 'Choose one of the active tiers and select monthly or annual billing on Creem’s secure checkout.' },
           { title: 'Confirm payment', body: 'Review the price, billing interval, taxes, and total before you confirm payment.' },
-          { title: 'Access unlocks after confirmation', body: 'Premium features become available automatically after the payment webhook is confirmed.' },
+          { title: 'Access unlocks after confirmation', body: 'Your purchased tier becomes active after the signed payment confirmation is processed.' },
         ],
       },
       {
@@ -820,7 +798,7 @@ export const HELP_ARTICLES = {
         type: 'list',
         items: [
           '**Current plan** — shows active plan, next billing date, and amount.',
-          '**Access status** — shows whether Free or Premium is active.',
+          '**Access status** — shows Free, Essential, Biohacker or Nutritionist.',
           '**Billing support** — contact VITALOOP for invoices, cancellation, or access changes.',
           '**Billing history** — support can provide invoice records when available.',
         ],
@@ -837,7 +815,7 @@ export const HELP_ARTICLES = {
     content: [
       {
         type: 'intro',
-        text: 'You can cancel your Premium subscription at any time. No penalties, no questions.',
+        text: 'You can cancel your active Creem subscription at any time. No penalties, no questions.',
       },
       {
         type: 'steps',

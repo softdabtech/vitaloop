@@ -1,8 +1,10 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi import HTTPException
+from fastapi.responses import FileResponse
 from fastapi.exceptions import RequestValidationError
 from contextlib import asynccontextmanager
+from pathlib import Path
 from app.errors import http_exception_handler, validation_exception_handler
 from app.config import settings
 from app.middleware.request_context import RequestContextMiddleware
@@ -26,7 +28,7 @@ logger = logging.getLogger("uvicorn.error")
 
 from app.routers import health, llm_consult, emergency_fixes, assessment, monitoring, symptom_check
 from app.routers.identity import auth, profile, onboarding, settings as settings_router
-from app.routers.analysis import analyze, insights, red_flags, timeline, dashboard, uploads
+from app.routers.analysis import analyze, biomarker_history, insights, red_flags, timeline, dashboard, uploads
 from app.routers.protocol import protocol, progress, symptoms, checkins, questionnaire, assignments, compatibility
 from app.routers.notifications import notifications, complaints
 from app.routers.crm import crm, crm_clients, crm_ops
@@ -45,12 +47,17 @@ from app.routers import interventions
 from app.routers import lab_plan
 from app.routers.billing import creem as creem_router
 from app.routers.billing import wayforpay as wayforpay_router
+from app.routers.practitioner.biomarker_history import router as practitioner_history_router
+from app.routers.practitioner.clients import router as practitioner_clients_router
+from app.routers.practitioner.delegated_analysis import router as practitioner_delegated_analysis_router
+from app.routers.practitioner.report_history import router as practitioner_report_history_router
+from app.routers.practitioner.projections import router as practitioner_projections_router
 
 
 def _check_runtime_readiness() -> None:
     checks = {
         "supabase_url": bool((settings.supabase_url or "").strip()),
-        "supabase_service_role_key": bool((settings.supabase_service_role_key or "").strip()),
+        "supabase_service_key": bool((settings.active_supabase_service_key or "").strip()),
         "llm_provider_key": is_llm_configured(),
         "resend_api_key": bool((settings.resend_api_key or "").strip()),
     }
@@ -83,6 +90,14 @@ app = FastAPI(
     description="Biohacking-as-a-Service backend",
     lifespan=lifespan,
 )
+
+@app.get("/build-info.json", include_in_schema=False)
+async def runtime_build_info():
+    build_info_path = Path(__file__).resolve().parents[1] / "build-info.json"
+    if not build_info_path.is_file():
+        raise HTTPException(status_code=404, detail="Build information is unavailable")
+    return FileResponse(build_info_path, media_type="application/json")
+
 
 app.add_exception_handler(HTTPException, http_exception_handler)
 app.add_exception_handler(RequestValidationError, validation_exception_handler)
@@ -154,6 +169,7 @@ app.include_router(monitoring.router, tags=["monitoring"])
 if settings.emergency_fixes_enabled:
     app.include_router(emergency_fixes.router, tags=["emergency-fixes"])
 app.include_router(analyze.router, prefix="/analyze", tags=["analyze"])
+app.include_router(biomarker_history.router, prefix="/biomarkers", tags=["biomarkers"])
 app.include_router(protocol.router, prefix="/protocol", tags=["protocol"])
 app.include_router(progress.router, prefix="/progress", tags=["progress"])
 app.include_router(symptoms.router, prefix="/symptoms", tags=["symptoms"])
@@ -194,3 +210,10 @@ app.include_router(interventions.router, prefix="/interventions", tags=["interve
 app.include_router(lab_plan.router, prefix="/lab-plan", tags=["lab-plan"])
 app.include_router(creem_router.router)
 app.include_router(wayforpay_router.router)
+app.include_router(practitioner_history_router)
+app.include_router(practitioner_history_router, prefix="/api")
+app.include_router(practitioner_clients_router)
+app.include_router(practitioner_clients_router, prefix="/api")
+app.include_router(practitioner_delegated_analysis_router)
+app.include_router(practitioner_report_history_router)
+app.include_router(practitioner_projections_router)

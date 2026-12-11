@@ -27,6 +27,7 @@ from app.repositories import (
     AuditLogRepository,
     ClientReadRepository,
 )
+from app.services.entitlements import nutritionist_client_capacity, resolve_user_entitlements
 
 logger = logging.getLogger("crm.service")
 
@@ -147,15 +148,61 @@ class PractitionerService:
         self.client_repo = ClientRepository()
         self.audit = AuditLogRepository()
 
+    async def _entitled_client_capacity(self, user_id: UUID) -> Optional[int]:
+        """Resolve a commercial practitioner limit from the canonical entitlement.
+
+        This is deliberately server-side: callers, CRM request bodies, and
+        Cab2 never decide the Nutritionist client limit.
+        """
+        entitlements = await resolve_user_entitlements(str(user_id))
+        return nutritionist_client_capacity(entitlements)
+
+    async def reconcile_entitled_capacity(
+        self,
+        user_id: UUID,
+        practitioner: Optional[Dict[str, Any]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Bring an existing Nutritionist practitioner row to its entitlement.
+
+        Reconciliation is non-destructive: it never removes practitioner rows
+        or client assignments.  If an older Nutritionist row has a larger
+        limit, new assignments are capped at the currently entitled capacity;
+        existing assignments remain intact.
+        """
+        practitioner = practitioner or await self.get_practitioner_for_user(user_id)
+        if not practitioner:
+            return None
+
+        capacity = await self._entitled_client_capacity(user_id)
+        if capacity is None or int(practitioner.get("max_clients") or 0) == capacity:
+            return practitioner
+
+        practitioner_id = UUID(str(practitioner["id"]))
+        updated = await self.repo.update(
+            practitioner_id,
+            {
+                "max_clients": capacity,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            },
+        )
+        return updated or {**practitioner, "max_clients": capacity}
+
     async def create_practitioner(
         self, user_id: UUID, specialization: str, bio: Optional[str] = None, max_clients: int = 20
     ) -> Dict[str, Any]:
-        """Register a practitioner."""
+        """Register a practitioner with an entitlement-derived plan limit.
+
+        Generic CRM practitioners preserve the requested/default capacity.
+        A verified Nutritionist always receives the capacity declared by the
+        entitlement engine, even when created by an administrative route.
+        """
+        entitled_capacity = await self._entitled_client_capacity(user_id)
+        effective_max_clients = entitled_capacity if entitled_capacity is not None else max_clients
         data = {
             "user_id": str(user_id),
             "specialization": specialization,
             "bio": bio,
-            "max_clients": max_clients,
+            "max_clients": effective_max_clients,
             "current_clients": 0,
             "status": "active",
             "availability": "available",

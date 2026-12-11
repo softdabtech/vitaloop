@@ -1,5 +1,4 @@
 import { useNavigate } from 'react-router-dom'
-import { PREMIUM_PRICE_LABEL } from '../lib/pricing.js'
 import Seo from '../components/Seo.jsx'
 import Footer from '../components/landing/Footer.jsx'
 
@@ -59,7 +58,7 @@ export default function UaTerms() {
         </div>
         <div>
           <h2 style={{ color: 'var(--gray-900, #1d1d1f)', fontSize: 20, fontWeight: 600, marginBottom: 8 }}>3. Підписка</h2>
-          <p>Доступ до повних функцій Premium може потребувати активної підписки або ручного схвалення доступу за {PREMIUM_PRICE_LABEL}. VITALOOP не відправляє симптоми, завантажені лабораторні файли, значення біомаркерів або звіти про здоров'я до інструментів виставлення рахунків.</p>
+          <p>Доступ до повних функцій Premium може потребувати активної підписки або ручного схвалення доступу за ціною, зазначеною під час оформлення. VITALOOP не відправляє симптоми, завантажені лабораторні файли, значення біомаркерів або звіти про здоров'я до інструментів виставлення рахунків.</p>
           <p>Підписки можна скасувати з облікового запису в розділі виставлення рахунків або зв'язавшись з <a href="mailto:info@softdab.tech" style={{ color: 'var(--teal-500)' }}>info@softdab.tech</a>. Доступ зазвичай продовжується до закінчення активного періоду оплати після скасування.</p>
         </div>
         <div>

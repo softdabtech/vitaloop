@@ -81,7 +81,7 @@ const FAQ_ITEMS = [
       },
       {
         q: 'What\'s the Practitioner plan?',
-        a: 'The Practitioner plan starts at $29/month and adds client workspaces, practitioner CRM workflows, assignments, progress review, and structured reporting tools.',
+        a: 'Nutritionist costs $49.90/month or $499/year and provides a practitioner workspace, full Clinical Engine and up to 10 client profiles.',
       },
       {
         q: 'Do you integrate with EMR systems?',
@@ -140,11 +140,11 @@ const FAQ_ITEMS = [
       },
       {
         q: 'What payment methods do you accept?',
-        a: 'Premium checkout is provided by Creem. VITALOOP does not send symptoms, lab files, biomarker values, or health reports to the payment provider.',
+        a: 'International paid subscriptions use Creem checkout. VITALOOP does not send symptoms, lab files, biomarker values, or health reports to the payment provider.',
       },
       {
         q: 'When do you bill?',
-        a: 'Premium is available as $9.99 monthly billing or $99.99 yearly billing. The cabinet shows your current Free or Premium status.',
+        a: 'Essential is $4.99/month or $49/year; Biohacker is $19.90/month or $199/year; Nutritionist is $49.90/month or $499/year. The cabinet shows your active tier and billing status.',
       },
       {
         q: 'What\'s your refund policy?',

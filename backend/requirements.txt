@@ -4,7 +4,7 @@ uvicorn[standard]==0.29.0
 python-multipart==0.0.9
 
 # Supabase
-supabase==2.4.2
+supabase==2.34.1
 
 # PDF text extraction for OpenAI PDF analysis path
 pypdf==4.2.0
@@ -21,7 +21,7 @@ python-magic==0.4.27
 openpyxl==3.1.5
 
 # Data validation
-pydantic==2.11.3
+pydantic==2.11.7
 pydantic-settings==2.8.1
 
 # HTTP client
@@ -29,7 +29,7 @@ httpx==0.27.0
 redis==5.0.7
 
 # Auth
-PyJWT[crypto]==2.8.0
+PyJWT[crypto]==2.15.1
 cryptography==42.0.8
 pywebpush==2.0.3
 

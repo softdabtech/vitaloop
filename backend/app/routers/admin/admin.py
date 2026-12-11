@@ -108,7 +108,7 @@ async def _build_runtime_readiness_payload() -> dict:
     # Required: app cannot function without these
     required_checks = {
         "supabase_url": _is_set(settings.supabase_url),
-        "supabase_service_role_key": _is_set(settings.supabase_service_role_key),
+        "supabase_service_key": _is_set(settings.active_supabase_service_key),
         "llm_provider_key": is_llm_configured(),
         "resend_api_key": _is_set(settings.resend_api_key),
         "resend_from_email": _is_set(settings.resend_from_email),

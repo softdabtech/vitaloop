@@ -1,20 +1,24 @@
 export const SUBSCRIPTION_PLAN_IDS = {
   FREE: 'free',
-  PERSONAL: 'personal',
-  PRACTITIONER: 'practitioner',
+  PERSONAL: 'biohacker',
+  PRACTITIONER: 'nutritionist',
+  ESSENTIAL: 'essential',
+  BIOHACKER: 'biohacker',
+  NUTRITIONIST: 'nutritionist',
 }
 
 function normalizePlanName(planName) {
   const raw = String(planName || '').toLowerCase().trim()
 
   if (!raw) return SUBSCRIPTION_PLAN_IDS.FREE
-  if (['practitioner', 'practitioner_premium', 'enterprise', 'pro', 'pro_premium'].includes(raw)) {
+  if (['nutritionist', 'practitioner', 'practitioner_premium', 'enterprise', 'pro', 'pro_premium'].includes(raw)) {
     return SUBSCRIPTION_PLAN_IDS.PRACTITIONER
   }
-  if (['personal', 'personal_pro', 'premium', 'active', 'trialing'].includes(raw)) {
+  if (['biohacker', 'personal', 'personal_pro', 'premium', 'active', 'trialing'].includes(raw)) {
     return SUBSCRIPTION_PLAN_IDS.PERSONAL
   }
 
+  if (raw === 'essential') return SUBSCRIPTION_PLAN_IDS.ESSENTIAL
   return SUBSCRIPTION_PLAN_IDS.FREE
 }
 
@@ -57,12 +61,12 @@ export function getCabinetUpgradeTarget(planName, isPremium = false, isUk = fals
   if (normalizedPlan === SUBSCRIPTION_PLAN_IDS.PERSONAL || isPremium) {
     return {
       planId: SUBSCRIPTION_PLAN_IDS.PRACTITIONER,
-      label: isUk ? 'Перейти на Pro Premium' : 'Upgrade to Pro Premium',
+      label: isUk ? 'Перейти на Nutritionist' : 'Upgrade to Nutritionist',
     }
   }
 
   return {
     planId: SUBSCRIPTION_PLAN_IDS.PERSONAL,
-    label: isUk ? 'Перейти на Premium' : 'Upgrade to Premium',
+    label: isUk ? 'Перейти на Biohacker' : 'Upgrade to Biohacker',
   }
 }

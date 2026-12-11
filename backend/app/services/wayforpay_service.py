@@ -20,6 +20,7 @@ already computed here -- never the key itself.
 from __future__ import annotations
 
 import hashlib
+from decimal import Decimal, InvalidOperation
 import hmac
 import logging
 import time
@@ -95,6 +96,10 @@ def build_purchase_payload(
     """Returns the exact field set the frontend passes to wayforpay.run(),
     signature already computed. Raises ValueError for an unknown plan --
     the router turns that into a 400, never a silently-wrong charge."""
+    # Fail closed if the Mac PROD merchant credentials have not been set.
+    # HMAC with an empty key is not an authentication mechanism.
+    if not settings.wayforpay_merchant_login or not settings.wayforpay_secret_key:
+        raise ValueError("WayForPay billing is not configured")
     plan_cfg = PLAN_CONFIG.get(plan)
     if not plan_cfg:
         raise ValueError(f"Unknown plan: {plan!r}")
@@ -154,6 +159,17 @@ def verify_webhook_signature(payload: Dict[str, Any]) -> bool:
     docs) and compares it to the signature WayForPay sent. A forged or
     corrupted callback fails this and must never reach the subscription
     write path."""
+    # Reject missing or mismatched merchant identity even when a callback
+    # presents a syntactically valid HMAC.
+    if not settings.wayforpay_secret_key or not settings.wayforpay_merchant_login:
+        return False
+    if not hmac.compare_digest(
+        str(payload.get("merchantAccount") or ""),
+        settings.wayforpay_merchant_login,
+    ):
+        return False
+    if not payload.get("merchantSignature"):
+        return False
     expected = _hmac_md5(
         [
             str(payload.get("merchantAccount", "")),
@@ -169,6 +185,19 @@ def verify_webhook_signature(payload: Dict[str, Any]) -> bool:
     )
     received = str(payload.get("merchantSignature", ""))
     return hmac.compare_digest(expected, received)
+
+
+def require_valid_amount(value: Any) -> Decimal:
+    """Normalize a provider money amount without floats or rounding errors."""
+    if isinstance(value, bool) or value is None:
+        raise ValueError("Invalid payment amount")
+    try:
+        amount = Decimal(str(value))
+    except (InvalidOperation, ValueError, TypeError) as exc:
+        raise ValueError("Invalid payment amount") from exc
+    if not amount.is_finite() or amount <= 0 or amount.as_tuple().exponent < -2:
+        raise ValueError("Invalid payment amount")
+    return amount
 
 
 def build_webhook_ack(order_reference: str) -> Dict[str, Any]:

@@ -2,6 +2,10 @@ import { createClient } from '@supabase/supabase-js'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
+// The browser-facing self-hosted Auth origin differs from the original build's
+// valid Supabase project reference. Keep that reference for configuration
+// validation but never send browser requests to a legacy/cloud Auth endpoint.
+const supabaseBrowserUrl = import.meta.env.VITE_SUPABASE_BROWSER_URL || supabaseUrl
 
 function isPlaceholder(value) {
   if (!value) return true
@@ -47,5 +51,5 @@ function createFallbackClient() {
 }
 
 export const supabase = hasSupabaseConfig
-  ? createClient(supabaseUrl, supabaseAnonKey)
+  ? createClient(supabaseBrowserUrl, supabaseAnonKey)
   : createFallbackClient()

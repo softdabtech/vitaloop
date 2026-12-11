@@ -254,7 +254,7 @@ async def readiness_check():
     # 2. Check required configuration
     required_env = {
         "supabase_url": settings.supabase_url,
-        "supabase_service_role_key": settings.supabase_service_role_key,
+        "supabase_service_key": settings.active_supabase_service_key,
     }
     
     for env_name, env_value in required_env.items():

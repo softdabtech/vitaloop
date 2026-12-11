@@ -90,10 +90,12 @@ async def require_freemium_analyze(current_user: dict = Depends(get_current_user
     user_id = current_user.get("sub")
     entitlements = await resolve_user_entitlements(user_id, current_user)
     global_role = str(entitlements.get("role") or "end_user").lower()
-    is_paid = bool(entitlements.get("is_premium"))
+    upload_limit = (entitlements.get("features") or {}).get("upload_limit")
 
-    # Non-end-users and active subscribers pass through unconditionally.
-    if global_role != "end_user" or is_paid:
+    # Non-end-user roles and plans with an explicitly unlimited allowance pass
+    # through. Essential remains paid, but intentionally retains its 3/month
+    # product limit.
+    if global_role != "end_user" or upload_limit is None:
         pass
     else:
         # For free users, check the unified biomarker quota
