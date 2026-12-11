@@ -295,3 +295,13 @@ def test_expired_creem_trial_does_not_grant_premium():
     assert result["is_trial"] is False
     assert result["is_premium"] is False
     assert result["has_active_subscription"] is False
+
+
+def test_trial_without_period_end_fails_closed():
+    result = entitlements.resolve_entitlements_from_data(
+        user_id="unbounded-trial",
+        account={"global_role": "end_user", "subscription_status": "free", "sub_status": "free"},
+        active_sub={"status": "trialing", "plan_name": "personal"},
+    )
+    assert result["is_trial"] is False
+    assert result["is_premium"] is False
