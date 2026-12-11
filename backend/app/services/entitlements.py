@@ -32,6 +32,8 @@ def _is_paid_subscription(active_sub: Optional[Dict[str, Any]], account: Dict[st
         and sub_table_plan
         and sub_table_plan != 'free'
         and paid_through_current_period
+        # Unlike an old paid subscription, a trial MUST have an end date.
+        and (sub_table_status != 'trialing' or bool(period_end))
     )
     paid_from_account = bool(
         subscription_status == 'active'
