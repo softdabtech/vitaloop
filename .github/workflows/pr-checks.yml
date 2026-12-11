@@ -110,7 +110,10 @@ jobs:
         run: |
           npx --no-install vitest run \
             src/pages/ProtocolPage.test.jsx \
-            src/api/interventions.test.js
+            src/api/interventions.test.js \
+            src/hooks/useAuth.test.jsx \
+            src/lib/billingProvider.test.js \
+            src/lib/appUrl.test.js
 
       - name: Lint
         run: npm run lint
