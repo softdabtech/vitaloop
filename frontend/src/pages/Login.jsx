@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth.js'
 import { supabase } from '../lib/supabase.js'
 import { navigateToResolvedPath, resolvePostLoginDestination } from '../auth/postLogin.js'
+import { buildNewSignupDestination } from '../lib/subscriptionFlow.js'
 import { notifyRegistrationAlert, sendWelcomeEmail } from '../auth/registrationAlert.js'
 import { trackFunnelEvent } from '../lib/funnel.js'
 import { gaSignUp, gaLogin, gaSignupCompleted, gaSignupStarted } from '../lib/analytics.js'
@@ -754,21 +755,16 @@ export default function Login() {
       ...getAttributionMetadata(),
     }, { oncePerSession: true })
 
-    const returnUrl = searchParams.get('returnUrl')
+    const returnUrl = buildNewSignupDestination(searchParams.get('returnUrl'))
 
     if (authData?.session?.access_token) {
       await notifyRegistrationAlert('email_signup')
       await sendWelcomeEmail()
       import('./UserDashboard.jsx').catch(() => {})
-      if (returnUrl) {
-        toast.success(copy.accountCreatedRedirect)
-        const destination = await resolvePostLoginDestination(returnUrl)
-        navigateToResolvedPath(navigate, destination)
-        return
-      }
-
-      toast.success(copy.accountCreatedOnboarding)
-      navigate('/onboarding', { replace: true })
+      // New accounts must choose a tier before navigating to either cabinet.
+      toast.success(copy.accountCreatedRedirect)
+      const destination = await resolvePostLoginDestination(returnUrl)
+      navigateToResolvedPath(navigate, destination)
       return
     }
 
@@ -817,7 +813,7 @@ export default function Login() {
     const fn = isSignUp ? signUpWithEmail : signInWithEmail
     const { data: authData, error } = await (isSignUp
       ? fn(normalizedEmail, password, {
-        emailRedirectTo: resolveEmailConfirmationRedirect(returnUrl),
+        emailRedirectTo: resolveEmailConfirmationRedirect(isSignUp ? buildNewSignupDestination(returnUrl) : returnUrl),
         data: getSignupUserMetadata(),
       })
       : fn(normalizedEmail, password))
