@@ -1,14 +1,12 @@
 /**
- * Public domains own their respective billing providers.
- * The shared app.vitaloop.today host also serves the historic UA handoff:
- * until source-site provenance is stored server-side, preserve its existing
- * Ukrainian locale fallback instead of sending Ukrainian customers to Creem.
+ * Canonical production topology (Mac RUNBOOK.md):
+ * EN public site: vitaloop.today; EN Cab1 + Cab2: app.vitaloop.today.
+ * UA public site + UA Cab1: ua.vitaloop.today; UA never uses /pro/.
+ *
+ * Payment provider is determined ONLY by the authenticated website hostname.
+ * UI locale must never change billing infrastructure.
  */
-export function billingProviderForHostname(hostname, locale = 'en') {
+export function billingProviderForHostname(hostname) {
   const host = String(hostname || '').toLowerCase()
-  if (host === 'ua.vitaloop.today') return 'wayforpay'
-  if (host === 'app.vitaloop.today' && String(locale || '').toLowerCase().startsWith('uk')) {
-    return 'wayforpay'
-  }
-  return 'creem'
+  return host === 'ua.vitaloop.today' ? 'wayforpay' : 'creem'
 }
