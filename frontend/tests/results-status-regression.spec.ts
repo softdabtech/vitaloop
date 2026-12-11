@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const LOCAL_BASE = 'http://127.0.0.1:5173'
-const AUTH_STORAGE_KEY = 'sb-bfjxkzydonhwmafnyktt-auth-token'
+const AUTH_STORAGE_KEY = `sb-${new URL(process.env.VITE_SUPABASE_URL || 'https://bfjxkzydonhwmafnyktt.supabase.co').hostname.split('.')[0]}-auth-token`
 const SCREENSHOT_DIR = process.env.RESULTS_VISUAL_ARTIFACT_DIR || 'test-results/results-status'
 const VIEWPORTS = [
   { name: '390px', width: 390, height: 844 },

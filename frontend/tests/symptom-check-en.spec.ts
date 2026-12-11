@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 
-const AUTH_STORAGE_KEY = 'sb-bfjxkzydonhwmafnyktt-auth-token'
+const AUTH_STORAGE_KEY = `sb-${new URL(process.env.VITE_SUPABASE_URL || 'https://bfjxkzydonhwmafnyktt.supabase.co').hostname.split('.')[0]}-auth-token`
 
 type Json = Record<string, any>
 type AnswerCall = { body: Json; idempotencyKey: string }

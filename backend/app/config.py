@@ -174,8 +174,8 @@ class Settings(BaseSettings):
 
     @property
     def active_supabase_service_key(self) -> str:
-        """Prefer service role key; keep legacy key as fallback during migration."""
-        return self.supabase_service_role_key or self.supabase_service_key
+        """Prefer modern service key, with legacy service_role fallback."""
+        return self.supabase_service_key or self.supabase_service_role_key
 
     model_config = SettingsConfigDict(
         env_file=".env",
