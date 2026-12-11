@@ -27,6 +27,14 @@ test.describe('VITALOOP Mac public entry acceptance A01–A24', () => {
     expect(r.location).toMatch(/^https:\/\/app\.vitaloop\.today\/login\/?\?signup=true/)
   })
 
+  test('A01a legacy EN /signup and /register reach the canonical new-user path', async ({ request }) => {
+    for (const path of ['/signup', '/register']) {
+      const r = await location(request, EN + path)
+      expect(r.status).toBe(302)
+      expect(r.location).toBe(APP + '/login?signup=true')
+    }
+  })
+
   test('A02 public EN login uses EN APP, not EN marketing login', async ({ request }) => {
     const r = await location(request, EN + '/login')
     expect([301, 302, 307, 308]).toContain(r.status)
