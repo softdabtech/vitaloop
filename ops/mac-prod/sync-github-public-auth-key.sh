@@ -36,7 +36,7 @@ fi
 
 # Never print, log or write the key; Github CLI encrypts it at upload.
 # Validate that the value is a publishable key, not a service-role credential.
-awk -F= '$1=="SUPABASE_PUBLISHABLE_KEY" {v=substr($0, index($0, "=")+1); gsub(/^["\047]|["\047]$/, "", v); if (v ~ /^sb_publishable_[A-Za-z0-9_-]{20,}$/) {print v; good=1} } END {if (!good) exit 6}' "$ENV_FILE" \
+awk -F= '$1=="SUPABASE_PUBLISHABLE_KEY" {v=substr($0, index($0, "=")+1); gsub(/^["\047]|["\047]$/, "", v); if (v ~ /^sb_publishable_[A-Za-z0-9_-]+$/ && length(v) >= 35) {print v; good=1} } END {if (!good) exit 6}' "$ENV_FILE" \
   | gh secret set "$SECRET_NAME" --repo "$REPO"
 
 echo 'GitHub Actions public-key secret submitted. Trigger CI and require MAC_AUTH_GATEWAY_PASS before promotion.'
