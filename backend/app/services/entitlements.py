@@ -28,7 +28,7 @@ def _is_paid_subscription(active_sub: Optional[Dict[str, Any]], account: Dict[st
 
     paid_from_sub_table = bool(
         active_sub
-        and sub_table_status == 'active'
+        and sub_table_status in {'active', 'trialing'}
         and sub_table_plan
         and sub_table_plan != 'free'
         and paid_through_current_period
@@ -45,7 +45,7 @@ def _is_paid_subscription(active_sub: Optional[Dict[str, Any]], account: Dict[st
     is_paid = paid_from_sub_table or paid_from_account
 
     if paid_from_sub_table:
-        billing_status = 'active'
+        billing_status = sub_table_status
         plan_key = sub_table_plan or account_plan or 'personal'
         source = 'subscriptions'
     elif paid_from_account:
@@ -56,7 +56,7 @@ def _is_paid_subscription(active_sub: Optional[Dict[str, Any]], account: Dict[st
         if sub_table_plan == 'free' and sub_table_status == 'active':
             billing_status = 'free'
         else:
-            billing_status = sub_table_status if sub_table_status in {'active', 'past_due', 'paused', 'cancelled', 'free'} else 'free'
+            billing_status = sub_table_status if sub_table_status in {'active', 'trialing', 'past_due', 'paused', 'cancelled', 'free'} else 'free'
         plan_key = sub_table_plan or account_plan or 'free'
         source = 'subscriptions'
     else:
