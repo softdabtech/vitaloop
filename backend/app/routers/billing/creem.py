@@ -49,15 +49,18 @@ def _product_id_for(tier: str, plan: str) -> str:
     return product_id
 
 
-def _safe_success_url(request: Request) -> str:
-    """Use the requesting first-party origin when it is allowlisted."""
+def _safe_success_url(request: Request, tier: str = "") -> str:
+    """Return only to an allowlisted EN cabinet; tier is navigation-only."""
     origin = (request.headers.get("origin") or "").rstrip("/")
     allowed = {item.rstrip("/") for item in settings.origins_list}
     if origin in allowed and urlparse(origin).scheme == "https":
-        return f"{origin}/subscription?upgraded=true"
-    # Creem is EN-only (UA remains on WayForPay), so its fallback may safely
-    # target the dedicated English cabinet without changing UA return URLs.
-    return f"{settings.end_user_app_base_url.rstrip('/')}/subscription?upgraded=true"
+        target = origin
+    else:
+        target = settings.end_user_app_base_url.rstrip("/")
+    # A tier expectation prevents an old, still-active subscription from
+    # redirecting before the newly purchased tier has been verified.
+    suffix = f"&expect_tier={tier}" if tier in {"essential", "biohacker", "nutritionist"} else ""
+    return f"{target}/subscription?upgraded=true{suffix}"
 
 
 def _reject_ua_origin(request: Request) -> None:
@@ -119,7 +122,7 @@ async def create_checkout(
         # genuinely new checkout on a later visit (including future renewals).
         "request_id": f"vitaloop:{user_id}:{body.tier}:{body.plan}:{int(time.time() // 300)}",
         "customer": {"email": email},
-        "success_url": _safe_success_url(request),
+        "success_url": _safe_success_url(request, body.tier),
         "metadata": {"vitaloop_user_id": user_id, "tier": body.tier, "plan": body.plan},
         "custom_fields": [{
             "type": "checkbox",
