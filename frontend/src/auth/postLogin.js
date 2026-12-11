@@ -89,7 +89,15 @@ function resolveLocalProductPath(mePayload, normalizedReturnUrl) {
   const role = resolveGlobalRole(mePayload)
   const onboardingCompleted = Boolean(mePayload?.user?.onboarding_completed ?? mePayload?.onboarding_completed)
 
-  if (normalizedReturnUrl && (normalizedReturnUrl.startsWith('/dashboard') || normalizedReturnUrl.startsWith('/onboarding') || normalizedReturnUrl.startsWith('/subscription') || normalizedReturnUrl.startsWith('/lab-plan'))) {
+  // A verified billing entitlement, never a URL or localStorage flag,
+  // determines the cabinet for returning paid consumers.
+  const verified = mePayload?.entitlements
+  const paidCab2 = verified?.has_active_subscription === true
+    && verified?.cab_version === 'cab2'
+    && ['biohacker', 'nutritionist'].includes(verified?.plan_key)
+  if (normalizedReturnUrl?.startsWith('/subscription')) return normalizedReturnUrl
+  if (role === 'end_user' && paidCab2) return '/pro/'
+  if (normalizedReturnUrl && (normalizedReturnUrl.startsWith('/dashboard') || normalizedReturnUrl.startsWith('/onboarding') || normalizedReturnUrl.startsWith('/lab-plan'))) {
     return normalizedReturnUrl
   }
 
