@@ -767,8 +767,10 @@ export default function Login() {
         return
       }
 
-      toast.success(copy.accountCreatedOnboarding)
-      navigate('/onboarding', { replace: true })
+      // A new account must encounter the subscription step before onboarding.
+      // This is a UI handoff only; server-side entitlement enforcement is separate.
+      toast.success(copy.accountCreatedRedirect)
+      navigate('/subscription?source=signup', { replace: true })
       return
     }
 
