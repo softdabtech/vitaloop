@@ -283,7 +283,10 @@ jobs:
     name: Production — atomic schema preflight
     runs-on: ubuntu-latest
     needs: [backend-test, crm-test, frontend-build, compose-production-validation]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Historical DO/managed-Supabase deploy path is retired after Mac PROD cutover.
+    # Re-enable only via a separately reviewed migration PR with its own preflight.
+    # Never auto-run this on main: it would target the stale DigitalOcean estate.
+    if: ${{ false }}
     timeout-minutes: 5
     environment:
       name: production
@@ -371,7 +374,10 @@ jobs:
     name: Deploy to production
     runs-on: ubuntu-latest
     needs: [backend-test, crm-test, frontend-build, compose-production-validation, production-schema-preflight]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Historical DO/managed-Supabase deploy path is retired after Mac PROD cutover.
+    # Re-enable only via a separately reviewed migration PR with its own preflight.
+    # Never auto-run this on main: it would target the stale DigitalOcean estate.
+    if: ${{ false }}
     timeout-minutes: 20
     environment:
       name: production
