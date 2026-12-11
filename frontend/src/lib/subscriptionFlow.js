@@ -66,3 +66,28 @@ export function getCabinetUpgradeTarget(planName, isPremium = false, isUk = fals
     label: isUk ? 'Перейти на Premium' : 'Upgrade to Premium',
   }
 }
+
+/**
+ * Signup must not honor arbitrary return URLs ahead of plan selection.
+ * Existing sign-ins use their normal post-login destinations; this applies
+ * only to new email accounts. Preserve a valid preselected subscription plan.
+ */
+export function buildNewAccountSubscriptionPath(returnUrl = null) {
+  const fallback = '/subscription?source=signup'
+  if (typeof returnUrl !== 'string' || !returnUrl.startsWith('/') || returnUrl.startsWith('//')) {
+    return fallback
+  }
+  try {
+    const url = new URL(returnUrl, 'https://vitaloop.today')
+    if (url.pathname !== '/subscription') return fallback
+    const planId = url.searchParams.get('plan')
+    const billingCycle = url.searchParams.get('billing')
+    const allowedPlans = new Set(Object.values(SUBSCRIPTION_PLAN_IDS))
+    const params = new URLSearchParams({ source: 'signup' })
+    if (allowedPlans.has(planId)) params.set('plan', planId)
+    if (billingCycle === 'monthly' || billingCycle === 'yearly') params.set('billing', billingCycle)
+    return `/subscription?${params.toString()}`
+  } catch {
+    return fallback
+  }
+}
