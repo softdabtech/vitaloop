@@ -7,6 +7,12 @@ if (!key || !(key.startsWith('sb_publishable_') || key.startsWith('eyJ'))) {
   process.exit(1)
 }
 
+// Log only a short one-way fingerprint of the public key (never its value).
+// Compare with the fingerprint of SUPABASE_PUBLISHABLE_KEY in protected Mac env.
+const { createHash } = await import('node:crypto')
+const fingerprint = createHash('sha256').update(key, 'utf8').digest('hex').slice(0, 16)
+console.log('MAC_AUTH_KEY_DIAGNOSTIC kind=' + (key.startsWith('sb_publishable_') ? 'publishable' : 'jwt') + ' chars=' + key.length + ' sha256prefix=' + fingerprint)
+
 const endpoint = 'https://api.vitaloop.today/auth/v1/settings'
 try {
   const response = await fetch(endpoint, {
