@@ -264,3 +264,34 @@ def test_client_admin_no_longer_queries_raw_sub_status_directly():
     source = client_admin.read_text()
     assert "select('sub_status" not in source
     assert "/auth/entitlements" in source
+
+
+def test_creem_trialing_grants_premium_until_provider_period_end():
+    account = {"global_role": "end_user", "subscription_status": "free", "sub_status": "free"}
+    trial = {
+        "status": "trialing",
+        "plan_name": "personal",
+        "current_period_end": "2099-01-01T00:00:00Z",
+    }
+    result = entitlements.resolve_entitlements_from_data(
+        user_id="trial-user", account=account, active_sub=trial,
+    )
+    assert result["is_trial"] is True
+    assert result["is_premium"] is True
+    assert result["has_active_subscription"] is True
+    assert result["billing_status"] == "trialing"
+
+
+def test_expired_creem_trial_does_not_grant_premium():
+    account = {"global_role": "end_user", "subscription_status": "free", "sub_status": "free"}
+    expired_trial = {
+        "status": "trialing",
+        "plan_name": "personal",
+        "current_period_end": "2020-01-01T00:00:00Z",
+    }
+    result = entitlements.resolve_entitlements_from_data(
+        user_id="expired-trial-user", account=account, active_sub=expired_trial,
+    )
+    assert result["is_trial"] is False
+    assert result["is_premium"] is False
+    assert result["has_active_subscription"] is False
