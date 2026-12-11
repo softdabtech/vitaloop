@@ -122,9 +122,11 @@ export const useLabResults = (uploadId) =>
   })
 
 // User entitlements (subscriptions, features)
-export const useUserEntitlements = ({ enabled = true } = {}) =>
+export const useUserEntitlements = ({ enabled = true, userId = null } = {}) =>
   useQuery({
-    queryKey: ['user-entitlements'],
+    // Scope the new-user route gate by Auth user ID so a previous account's
+    // cached Premium entitlement cannot unlock the next signup in this browser.
+    queryKey: ['user-entitlements', userId || 'current'],
     enabled,
     queryFn: async () => {
       const freeEntitlements = {
