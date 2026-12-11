@@ -1,7 +1,7 @@
 """Read-only versioned report history, with owner and practitioner boundaries.
 
 Returns stored immutable report versions. Never regenerates Clinical Engine
-data, writes clinical state or exposes internal frozen_protocol_evidence.
+data, writes clinical state, or exposes internal persistence fields.
 """
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
