@@ -116,7 +116,8 @@ jobs:
             src/lib/billingProvider.test.js \
             src/lib/appUrl.test.js \
             src/lib/newSignupGate.test.js \
-            src/hooks/useSubscription.test.jsx
+            src/hooks/useSubscription.test.jsx \
+            src/lib/googleAuthAvailability.test.js
 
       - name: Lint
         run: npm run lint
