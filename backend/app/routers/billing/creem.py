@@ -171,6 +171,10 @@ async def _apply_paid_subscription(payload: dict[str, Any], *, trialing: bool = 
 
     if not user_id or not plan_name or not subscription_id:
         logger.warning("creem_webhook_unmatched_paid_subscription subscription_id=%s product_id=%s", subscription_id, product_id)
+        if trialing:
+            # Creem may deliver subscription.trialing before checkout.completed.
+            # Retrying is safer than acknowledging an unmatched trial forever.
+            raise HTTPException(status_code=503, detail="Trial subscription cannot yet be linked to an account")
         return
 
     await svc.upsert_user_subscription_row(
