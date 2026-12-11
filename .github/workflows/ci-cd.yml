@@ -148,6 +148,9 @@ jobs:
       - name: Build production bundle
         run: NODE_OPTIONS=--max-old-space-size=1536 npm run build:bundle:prod
 
+      - name: Verify public browser key against live Mac Supabase Auth gateway
+        run: node ./scripts/check-public-auth-gateway.mjs
+
       - name: Assert no localhost URLs in compiled EN/Cab1 release
         run: node ./scripts/assert-prod-browser-origins.mjs
 
