@@ -146,7 +146,7 @@ jobs:
         run: npm run qa:routes && npm run qa:links:strict && npm run qa:claims
 
       - name: Build production bundle
-        run: NODE_OPTIONS=--max-old-space-size=1536 npx vite build --mode production
+        run: NODE_OPTIONS=--max-old-space-size=1536 npm run build:bundle:prod
 
       - name: Assert no localhost URLs in compiled EN/Cab1 release
         run: node ./scripts/assert-prod-browser-origins.mjs
