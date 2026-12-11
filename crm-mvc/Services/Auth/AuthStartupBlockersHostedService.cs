@@ -28,11 +28,12 @@ public sealed class AuthStartupBlockersHostedService : IHostedService
 
         var missingIssuer = string.IsNullOrWhiteSpace(options.Issuer);
         var missingAudience = string.IsNullOrWhiteSpace(options.Audience);
-        var missingSigningKey = string.IsNullOrWhiteSpace(options.JwtPublicKey);
+        var missingSigningKey = string.IsNullOrWhiteSpace(options.JwtPublicKey)
+            && string.IsNullOrWhiteSpace(options.JwksUrl);
 
         if (missingIssuer || missingAudience || missingSigningKey)
         {
-            const string message = "BLOCKER: JWT validation config is incomplete. Required: Auth:Issuer, Auth:Audience, Auth:JwtPublicKey.";
+            const string message = "BLOCKER: JWT validation config is incomplete. Required: Auth:Issuer, Auth:Audience, and either Auth:JwksUrl or Auth:JwtPublicKey.";
             _logger.LogCritical(message);
 
             if (!_environment.IsDevelopment())
