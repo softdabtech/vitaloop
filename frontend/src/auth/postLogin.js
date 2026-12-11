@@ -2,6 +2,7 @@ import api from '../lib/api.js'
 import { supabase, hasSupabaseConfig } from '../lib/supabase.js'
 import { claimPendingPublicAssessment } from '../lib/publicAssessmentHandoff.js'
 import { getAppBaseUrl } from '../lib/appUrl.js'
+import { requiresNewEnSubscription } from '../lib/newSignupGate.js'
 
 const CRM_BASE_URL = (import.meta.env.VITE_CRM_BASE_URL || 'https://crm.vitaloop.today').replace(/\/$/, '')
 const APP_BASE_URL = getAppBaseUrl()
@@ -155,6 +156,17 @@ export async function resolvePostLoginDestination(returnUrl = null) {
     const sessionUser = sessionData?.session?.user
     const accessToken = sessionData?.session?.access_token
     const sessionRole = resolveRoleFromSessionUser(sessionUser)
+
+    // If /auth/me is temporarily unavailable, a newly registered EN user
+    // must never fall through to the legacy /dashboard default. Preserve
+    // the mandatory plan-selection step until server entitlements recover.
+    // This routing fallback is not an authorization decision.
+    if (sessionRole === 'end_user' && requiresNewEnSubscription(sessionUser, window.location.hostname)) {
+      const destination = effectiveReturnUrl?.startsWith('/subscription?')
+        ? effectiveReturnUrl
+        : '/subscription?source=signup'
+      return { url: isCrmHost() ? `${APP_BASE_URL}${destination}` : destination, method: 'GET' }
+    }
 
     if (sessionRole !== 'end_user') {
       if (isCrmHost()) {
