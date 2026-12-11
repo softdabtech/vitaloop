@@ -45,7 +45,7 @@ def test_resolve_entitlements_from_data_matches_resolve_user_entitlements_shape(
 
     assert result["is_premium"] is True
     assert result["source"] == "subscriptions"
-    assert result["plan_key"] == "personal"
+    assert result["plan_key"] == "biohacker"  # legacy personal alias resolves to canonical tier
     assert "profile" not in result
 
 
@@ -208,7 +208,7 @@ def test_svetlana_case_free_then_personal_resolves_premium():
     assert before_grant["is_premium"] is False
     assert after_grant["is_premium"] is True
     assert after_grant["source"] == "subscriptions"
-    assert after_grant["plan_key"] == "personal"
+    assert after_grant["plan_key"] == "biohacker"  # legacy personal alias resolves to canonical tier
 
 
 def test_svetlana_case_revoke_personal_to_free_resolves_free():

@@ -1,5 +1,4 @@
 import { useNavigate } from 'react-router-dom'
-import { PREMIUM_PRICE_LABEL } from '../lib/pricing.js'
 
 export default function Paywall() {
   const navigate = useNavigate()
@@ -24,7 +23,7 @@ export default function Paywall() {
           onClick={handlePremiumRequest}
           className="bg-green-500 hover:bg-green-600 text-white font-semibold px-8 py-3 rounded-xl transition"
         >
-          {`Choose Premium — ${PREMIUM_PRICE_LABEL}`}
+          {`Explore subscription plans`}
         </button>
       </div>
     </div>

@@ -2,6 +2,7 @@ import api from '../lib/api.js'
 import { supabase, hasSupabaseConfig } from '../lib/supabase.js'
 import { claimPendingPublicAssessment } from '../lib/publicAssessmentHandoff.js'
 import { getAppBaseUrl } from '../lib/appUrl.js'
+import { requiresNewEnSubscription } from '../lib/newSignupGate.js'
 
 const CRM_BASE_URL = (import.meta.env.VITE_CRM_BASE_URL || 'https://crm.vitaloop.today').replace(/\/$/, '')
 const APP_BASE_URL = getAppBaseUrl()
@@ -62,6 +63,12 @@ export function navigateToResolvedPath(_navigate, destination) {
   }
 
   const target = destination?.url || destination
+  // Cab2 is mounted behind Nginx at /pro/, not registered in Cab1 React Router.
+  // A full document navigation is required to load the separate Cab2 bundle.
+  if (typeof target === 'string' && target.startsWith('/pro/')) {
+    window.location.assign(`${APP_BASE_URL}${target}`)
+    return
+  }
   if (typeof target === 'string' && target.startsWith('/')) {
     _navigate(target, { replace: true })
     return
@@ -89,7 +96,15 @@ function resolveLocalProductPath(mePayload, normalizedReturnUrl) {
   const role = resolveGlobalRole(mePayload)
   const onboardingCompleted = Boolean(mePayload?.user?.onboarding_completed ?? mePayload?.onboarding_completed)
 
-  if (normalizedReturnUrl && (normalizedReturnUrl.startsWith('/dashboard') || normalizedReturnUrl.startsWith('/onboarding') || normalizedReturnUrl.startsWith('/subscription') || normalizedReturnUrl.startsWith('/lab-plan'))) {
+  // A verified billing entitlement, never a URL or localStorage flag,
+  // determines the cabinet for returning paid consumers.
+  const verified = mePayload?.entitlements
+  const paidCab2 = verified?.has_active_subscription === true
+    && verified?.cab_version === 'cab2'
+    && ['biohacker', 'nutritionist'].includes(verified?.plan_key)
+  if (normalizedReturnUrl?.startsWith('/subscription')) return normalizedReturnUrl
+  if (role === 'end_user' && paidCab2) return '/pro/'
+  if (normalizedReturnUrl && (normalizedReturnUrl.startsWith('/dashboard') || normalizedReturnUrl.startsWith('/onboarding') || normalizedReturnUrl.startsWith('/lab-plan'))) {
     return normalizedReturnUrl
   }
 
@@ -102,9 +117,14 @@ function resolveLocalProductPath(mePayload, normalizedReturnUrl) {
 export async function resolvePostLoginDestination(returnUrl = null) {
   const normalized = normalizeReturnUrl(returnUrl)
   const assessmentClaimed = await claimPendingPublicAssessment()
-  const effectiveReturnUrl = assessmentClaimed
-    ? '/lab-plan?source=symptom-intake'
-    : normalized
+  // Plan selection takes precedence over public assessment handoff on signup.
+  const isSignupSelection = normalized?.startsWith('/subscription?')
+    && new URLSearchParams(normalized.split('?')[1]).get('source') === 'signup'
+  const effectiveReturnUrl = isSignupSelection
+    ? normalized
+    : assessmentClaimed
+      ? '/lab-plan?source=symptom-intake'
+      : normalized
   let authMe = null
   let authMeFailed = false
 
@@ -136,6 +156,17 @@ export async function resolvePostLoginDestination(returnUrl = null) {
     const sessionUser = sessionData?.session?.user
     const accessToken = sessionData?.session?.access_token
     const sessionRole = resolveRoleFromSessionUser(sessionUser)
+
+    // If /auth/me is temporarily unavailable, a newly registered EN user
+    // must never fall through to the legacy /dashboard default. Preserve
+    // the mandatory plan-selection step until server entitlements recover.
+    // This routing fallback is not an authorization decision.
+    if (sessionRole === 'end_user' && requiresNewEnSubscription(sessionUser, window.location.hostname)) {
+      const destination = effectiveReturnUrl?.startsWith('/subscription?')
+        ? effectiveReturnUrl
+        : '/subscription?source=signup'
+      return { url: isCrmHost() ? `${APP_BASE_URL}${destination}` : destination, method: 'GET' }
+    }
 
     if (sessionRole !== 'end_user') {
       if (isCrmHost()) {

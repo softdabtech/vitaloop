@@ -23,7 +23,10 @@ function isPlaceholder(value) {
 }
 
 function isValidSupabaseUrl(value) {
-  return /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(String(value || '').trim())
+  const url = String(value || '').trim()
+  // Live EN Auth is served by the Mac gateway; legacy managed domains remain
+  // parseable for isolated UA/legacy builds but must not be used in EN PROD.
+  return url === 'https://api.vitaloop.today' || /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)
 }
 
 function isValidSupabaseAnonKey(value) {

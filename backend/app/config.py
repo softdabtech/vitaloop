@@ -6,6 +6,8 @@ from typing import List
 
 class Settings(BaseSettings):
     supabase_url: str = ""
+    # SUPABASE_SERVICE_ROLE_KEY is the legacy JWT credential. Prefer the
+    # modern opaque SUPABASE_SERVICE_KEY (sb_secret_*) when both are present.
     supabase_service_role_key: str = ""
     supabase_service_key: str = ""
     supabase_jwt_secret: str = ""  # Legacy HS256 (leave empty if using ES256)
@@ -110,6 +112,15 @@ class Settings(BaseSettings):
     creem_api_key: str = ""
     creem_webhook_secret: str = ""
     creem_api_base_url: str = "https://api.creem.io"
+    # Canonical three-tier catalog; old Premium IDs are retained only
+    # for historical cancellation / billing record compatibility.
+    creem_essential_monthly_product_id: str = ""
+    creem_essential_annual_product_id: str = ""
+    creem_biohacker_monthly_product_id: str = ""
+    creem_biohacker_annual_product_id: str = ""
+    creem_nutritionist_monthly_product_id: str = ""
+    creem_nutritionist_annual_product_id: str = ""
+
     creem_monthly_product_id: str = "prod_4MhqWhNnN5LWUl6WzdqWEY"
     creem_annual_product_id: str = "prod_1HOZGfWiIm6sVv0DgU1COl"
     # Ukrainian billing (`ua.vitaloop.today`) remains isolated on WayForPay.
@@ -174,8 +185,8 @@ class Settings(BaseSettings):
 
     @property
     def active_supabase_service_key(self) -> str:
-        """Prefer service role key; keep legacy key as fallback during migration."""
-        return self.supabase_service_role_key or self.supabase_service_key
+        """Prefer modern service key; retain legacy service_role fallback."""
+        return self.supabase_service_key or self.supabase_service_role_key
 
     model_config = SettingsConfigDict(
         env_file=".env",

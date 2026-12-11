@@ -88,7 +88,8 @@ jobs:
     timeout-minutes: 15
     env:
       PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.playwright-browsers
-      VITE_SUPABASE_URL: ${{ secrets.PROD_VITE_SUPABASE_URL }}
+      # EN browser signs in through Mac GoTrue, not the retired managed project.
+      VITE_SUPABASE_URL: https://api.vitaloop.today
       VITE_SUPABASE_ANON_KEY: ${{ secrets.PROD_VITE_SUPABASE_ANON_KEY }}
     defaults:
       run:
@@ -110,7 +111,13 @@ jobs:
         run: |
           npx --no-install vitest run \
             src/pages/ProtocolPage.test.jsx \
-            src/api/interventions.test.js
+            src/api/interventions.test.js \
+            src/hooks/useAuth.test.jsx \
+            src/lib/billingProvider.test.js \
+            src/lib/appUrl.test.js \
+            src/lib/newSignupGate.test.js \
+            src/hooks/useSubscription.test.jsx \
+            src/lib/googleAuthAvailability.test.js
 
       - name: Lint
         run: npm run lint
@@ -119,7 +126,7 @@ jobs:
         run: npm run qa:routes && npm run qa:links:strict && npm run qa:claims
 
       - name: Build
-        run: NODE_OPTIONS=--max-old-space-size=1536 ./node_modules/.bin/vite build --mode production
+        run: NODE_OPTIONS=--max-old-space-size=1536 npm run build:bundle:prod
 
       - name: Install Playwright browser
         run: npx playwright install chromium --with-deps

@@ -2,9 +2,9 @@ const DEFAULT_APP_BASE_URL = 'https://app.vitaloop.today'
 const DEFAULT_PUBLIC_SITE_BASE_URL = 'https://vitaloop.today'
 
 function configuredAppBaseUrl() {
-  const configured = String(import.meta.env.VITE_APP_BASE_URL || '').trim()
-  if (!/^https:\/\/[a-z0-9.-]+$/i.test(configured)) return DEFAULT_APP_BASE_URL
-  return configured.replace(/\/$/, '')
+  // There is only one public English cabinet. Never bake staging or
+  // localhost VITE_APP_BASE_URL into public browser JavaScript.
+  return DEFAULT_APP_BASE_URL
 }
 
 /**

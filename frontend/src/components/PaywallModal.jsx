@@ -148,7 +148,7 @@ export default function PaywallModal({ open: controlledOpen, onClose }) {
             disabled={loading}
             className="w-full rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white font-semibold py-3.5 transition"
           >
-              {loading ? copy.redirecting : `${copy.continue} — ${PREMIUM_PRICE_LABEL}`}
+              {loading ? copy.redirecting : `${copy.continue} — choose a plan`}
           </button>
           <p className="mt-2 text-center text-xs text-slate-400">
             {copy.footer}

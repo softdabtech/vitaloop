@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth.js'
 import { supabase } from '../lib/supabase.js'
 import { navigateToResolvedPath, resolvePostLoginDestination } from '../auth/postLogin.js'
+import { buildNewSignupDestination } from '../lib/subscriptionFlow.js'
 import { notifyRegistrationAlert, sendWelcomeEmail } from '../auth/registrationAlert.js'
 import { trackFunnelEvent } from '../lib/funnel.js'
 import { gaSignUp, gaLogin, gaSignupCompleted, gaSignupStarted } from '../lib/analytics.js'
@@ -10,6 +11,7 @@ import { getAttributionEventParams, getAttributionMetadata, getSignupUserMetadat
 import toast from 'react-hot-toast'
 import { ArrowLeft, Eye, EyeOff } from 'lucide-react'
 import Seo from '../components/Seo.jsx'
+import { isGoogleAuthEnabled } from '../lib/googleAuthAvailability.js'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -574,6 +576,9 @@ export default function Login() {
     searchParams.get('locale') === 'uk' ||
     (typeof window !== 'undefined' && window.location.hostname.toLowerCase() === 'ua.vitaloop.today')
   const copy = isUaAuth ? AUTH_COPY.uk : AUTH_COPY.en
+  // Do not advertise an OAuth provider which Mac GoTrue has not enabled.
+  // Enable only after Google Client ID/Secret and callback validation pass.
+  const googleAuthEnabled = isGoogleAuthEnabled(import.meta.env.VITE_GOOGLE_AUTH_ENABLED)
   const siteHomePath = isUaAuth && typeof window !== 'undefined' && window.location.hostname.toLowerCase() !== 'ua.vitaloop.today'
     ? '/ua'
     : '/'
@@ -754,21 +759,16 @@ export default function Login() {
       ...getAttributionMetadata(),
     }, { oncePerSession: true })
 
-    const returnUrl = searchParams.get('returnUrl')
+    const returnUrl = buildNewSignupDestination(searchParams.get('returnUrl'))
 
     if (authData?.session?.access_token) {
       await notifyRegistrationAlert('email_signup')
       await sendWelcomeEmail()
       import('./UserDashboard.jsx').catch(() => {})
-      if (returnUrl) {
-        toast.success(copy.accountCreatedRedirect)
-        const destination = await resolvePostLoginDestination(returnUrl)
-        navigateToResolvedPath(navigate, destination)
-        return
-      }
-
-      toast.success(copy.accountCreatedOnboarding)
-      navigate('/onboarding', { replace: true })
+      // New accounts must choose a tier before navigating to either cabinet.
+      toast.success(copy.accountCreatedRedirect)
+      const destination = await resolvePostLoginDestination(returnUrl)
+      navigateToResolvedPath(navigate, destination)
       return
     }
 
@@ -817,7 +817,7 @@ export default function Login() {
     const fn = isSignUp ? signUpWithEmail : signInWithEmail
     const { data: authData, error } = await (isSignUp
       ? fn(normalizedEmail, password, {
-        emailRedirectTo: resolveEmailConfirmationRedirect(returnUrl),
+        emailRedirectTo: resolveEmailConfirmationRedirect(isSignUp ? buildNewSignupDestination(returnUrl) : returnUrl),
         data: getSignupUserMetadata(),
       })
       : fn(normalizedEmail, password))
@@ -1234,7 +1234,7 @@ export default function Login() {
           </form>
 
           {/* Divider */}
-          {!isForgot && (
+          {!isForgot && googleAuthEnabled && (
             <>
               <div style={{
                 display: 'flex', alignItems: 'center', gap: 12, margin: '20px 0',
@@ -1257,7 +1257,9 @@ export default function Login() {
                   } else {
                     gaLogin('google')
                   }
-                  signInWithGoogle()
+                  signInWithGoogle(isSignUp
+                    ? { signupReturnUrl: buildNewSignupDestination(searchParams.get('returnUrl')) }
+                    : undefined)
                 }}
                 style={{
                   width: '100%', background: 'rgba(255,255,255,0.04)',

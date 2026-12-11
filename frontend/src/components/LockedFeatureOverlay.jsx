@@ -43,7 +43,7 @@ export default function LockedFeatureOverlay({ children, locked = true }) {
           onClick={handlePremiumRequest}
           className="w-full bg-green-500 hover:bg-green-600 text-white font-semibold py-3 rounded-xl transition"
         >
-          Continue — {PREMIUM_PRICE_LABEL}
+          Continue — see plans
         </button>
         <p className="text-gray-600 text-xs mt-3">Choose a plan and complete secure checkout with Creem.</p>
       </div>

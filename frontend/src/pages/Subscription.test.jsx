@@ -26,20 +26,27 @@ describe('Subscription checkout', () => {
   })
   afterEach(cleanup)
 
-  it('offers only Creem-hosted monthly and annual checkout', async () => {
+  it('lists 3 active Creem tiers and directs the selected product to checkout', async () => {
     render(<Subscription />)
-    expect(screen.getByRole('button', { name: 'Get Premium — $9.99/month' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Get annual Premium — $99.99/year' })).toBeTruthy()
-    expect(screen.getByText(/Creem’s secure hosted checkout/)).toBeTruthy()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Get Premium — $9.99/month' }))
-    await waitFor(() => expect(creemMock.openCreemCheckout).toHaveBeenCalledWith('monthly'))
+    expect(screen.getByRole('heading', { name: 'Essential' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Biohacker' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Nutritionist' })).toBeTruthy()
+    expect(screen.getByText(/Secure checkout by Creem/)).toBeTruthy()
+    expect(screen.getByText('$4.99/month')).toBeTruthy()
+    expect(screen.getByText('$19.90/month')).toBeTruthy()
+    expect(screen.getByText('$49.90/month')).toBeTruthy()
+    expect(screen.getByText('$49/year')).toBeTruthy()
+    expect(screen.getByText('$199/year')).toBeTruthy()
+    expect(screen.getByText('$499/year')).toBeTruthy()
+    const buttons = screen.getAllByRole('button', { name: '$19.90/month' })
+    fireEvent.click(buttons[0])
+    await waitFor(() => expect(creemMock.openCreemCheckout).toHaveBeenCalledWith('biohacker', 'monthly'))
   })
 
   it('opens Creem billing portal for an active Premium subscription', async () => {
     subscriptionMock.mockReturnValue({ ...freeState, isPremium: true, subStatus: 'active', uploadLimit: Infinity, uploadsRemaining: Infinity })
     render(<Subscription />)
-    expect(screen.getByRole('heading', { name: 'Manage Premium' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Manage subscription' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Billing history' })).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Free' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Cancel subscription' }))

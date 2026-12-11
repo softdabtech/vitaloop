@@ -137,16 +137,24 @@
         },
         {
           "@type": "Offer",
-          "name": "Premium",
-          "price": "9.99",
+          "name": "Essential",
+          "price": "4.99",
           "priceCurrency": "USD",
-          "priceSpecification": {
-            "@type": "UnitPriceSpecification",
-            "price": "9.99",
-            "priceCurrency": "USD",
-            "unitText": "MONTH"
-          },
-          "description": "Unlimited uploads, explainable protocol, weekly check-ins, priority insights"
+          "description": "3 lab uploads per month, 1 profile, basic lab interpretation"
+        },
+        {
+          "@type": "Offer",
+          "name": "Biohacker",
+          "price": "19.90",
+          "priceCurrency": "USD",
+          "description": "Full Clinical Engine, unlimited uploads, trends, PDF reports"
+        },
+        {
+          "@type": "Offer",
+          "name": "Nutritionist",
+          "price": "49.90",
+          "priceCurrency": "USD",
+          "description": "Full clinical suite and practitioner workspace for 10 client profiles"
         }
       ],
       "publisher": {
@@ -216,6 +224,27 @@
           } catch(e) {}
         }, 30000);
       }, { once: true });
+    </script>
+    <!-- Versioned PWA worker avoids Cloudflare's older immutable /sw.js. -->
+    <script>
+      if ('serviceWorker' in navigator && window.location.hostname === 'app.vitaloop.today') {
+        window.addEventListener('load', async function () {
+          var workerPath = '/sw-signupfix-20261211.js';
+          try {
+            // Vite/CI serves its HTML SPA fallback for missing worker URLs.
+            // Do not register that HTML as a service worker.
+            var response = await fetch(workerPath, { method: 'HEAD', cache: 'no-store' });
+            var mime = response.headers.get('content-type') || '';
+            if (!response.ok || !/javascript|ecmascript/i.test(mime)) return;
+            await navigator.serviceWorker.register(workerPath, {
+              scope: '/',
+              updateViaCache: 'none'
+            });
+          } catch (_) {
+            // Offline or unavailable worker: keep the application usable.
+          }
+        });
+      }
     </script>
   </head>
   <body>

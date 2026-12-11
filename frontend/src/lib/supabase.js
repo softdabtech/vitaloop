@@ -1,6 +1,8 @@
 import { createClient } from '@supabase/supabase-js'
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
+// Mac production Auth is exposed exclusively through the public HTTPS
+// gateway. Never embed internal Supabase container/loopback addresses.
+const supabaseBrowserUrl = 'https://api.vitaloop.today'
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
 
 function isPlaceholder(value) {
@@ -9,7 +11,7 @@ function isPlaceholder(value) {
 }
 
 function isValidSupabaseUrl(value) {
-  return /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(String(value || '').trim())
+  return String(value || '').trim() === 'https://api.vitaloop.today'
 }
 
 function isValidSupabaseAnonKey(value) {
@@ -17,7 +19,7 @@ function isValidSupabaseAnonKey(value) {
   return raw.startsWith('eyJ') || raw.startsWith('sb_publishable_')
 }
 
-const hasUrl = Boolean(supabaseUrl && !isPlaceholder(supabaseUrl) && isValidSupabaseUrl(supabaseUrl))
+const hasUrl = isValidSupabaseUrl(supabaseBrowserUrl)
 const hasAnonKey = Boolean(supabaseAnonKey && !isPlaceholder(supabaseAnonKey) && isValidSupabaseAnonKey(supabaseAnonKey))
 export const hasSupabaseConfig = hasUrl && hasAnonKey
 
@@ -47,5 +49,5 @@ function createFallbackClient() {
 }
 
 export const supabase = hasSupabaseConfig
-  ? createClient(supabaseUrl, supabaseAnonKey)
+  ? createClient(supabaseBrowserUrl, supabaseAnonKey)
   : createFallbackClient()

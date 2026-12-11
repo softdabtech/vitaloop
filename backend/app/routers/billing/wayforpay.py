@@ -61,6 +61,24 @@ async def create_checkout(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    # Reserve an immutable order BEFORE returning the signed merchant request.
+    # On DB error the client receives no valid checkout payload.
+    try:
+        await svc._run(
+            lambda: svc._get_supabase().table("wayforpay_checkout_orders")
+            .insert({
+                "order_reference": payload["orderReference"],
+                "user_id": str(user_id),
+                "plan": body.plan,
+                "amount": payload["amount"],
+                "currency": payload["currency"],
+                "merchant_account": payload["merchantAccount"],
+            }).execute()
+        )
+    except Exception as exc:
+        logger.error("wayforpay_checkout_reservation_failed type=%s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Billing order could not be registered") from exc
+
     logger.info(
         "wayforpay_checkout_created user_id=%s plan=%s orderReference=%s",
         user_id, body.plan, payload["orderReference"],
@@ -95,44 +113,41 @@ async def wayforpay_webhook(request: Request):
         raise HTTPException(status_code=400, detail="Invalid signature")
 
     transaction_status = str(payload.get("transactionStatus") or "")
-    user_id = wfp.parse_user_id_from_order_reference(order_reference)
-
-    if not user_id:
-        logger.error(
-            "wayforpay_webhook_unresolvable_order orderReference=%s status=%s",
-            order_reference, transaction_status,
-        )
-        # Signature is valid but we can't map this order back to a user --
-        # ack anyway (a malformed-but-signed order isn't something re-
-        # delivery will fix) so WayForPay stops retrying, but grant nothing.
-        return wfp.build_webhook_ack(order_reference)
-
     if transaction_status != wfp.APPROVED_STATUS:
-        logger.info(
-            "wayforpay_webhook_non_approved user_id=%s orderReference=%s status=%s",
-            user_id, order_reference, transaction_status,
-        )
+        logger.info("wayforpay_webhook_non_approved orderReference=%s status=%s", order_reference, transaction_status)
         return wfp.build_webhook_ack(order_reference)
 
-    regular_mode = str(payload.get("regularMode") or "")
-    plan = "yearly" if regular_mode == "yearly" else "monthly"
+    # Crucial: the callback's user/plan/regularMode/recToken are NOT signing
+    # authorities. Only the immutable, server-recorded checkout order is.
+    try:
+        amount = wfp.require_valid_amount(payload.get("amount"))
+        result = await svc._run(
+            lambda: svc._get_supabase().rpc(
+                "finalize_wayforpay_initial_payment",
+                {
+                    "p_order_reference": order_reference,
+                    "p_amount": str(amount),
+                    "p_currency": str(payload.get("currency") or ""),
+                    "p_merchant_account": str(payload.get("merchantAccount") or ""),
+                },
+            ).execute()
+        )
+        outcome = str(result.data or "")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid payment amount") from exc
+    except Exception as exc:
+        logger.error("wayforpay_webhook_finalization_failed type=%s", type(exc).__name__)
+        # A transient storage failure is retryable; never acknowledge a write
+        # that cannot be shown to have committed.
+        raise HTTPException(status_code=503, detail="Payment confirmation temporarily unavailable") from exc
 
-    await svc.upsert_user_subscription_row(
-        user_id,
-        plan_name=wfp.plan_name_for(plan),
-        status="active",
-        cancel_at_period_end=False,
-        billing_provider="wayforpay",
-        wayforpay_order_reference=order_reference,
-        wayforpay_rec_token=str(payload.get("recToken") or "") or None,
-        wayforpay_regular_mode=regular_mode or None,
-    )
+    if outcome not in {"applied", "already_processed"}:
+        logger.warning("wayforpay_webhook_order_rejected outcome=%s orderReference=%s", outcome[:48],order_reference)
+        raise HTTPException(status_code=409, detail="Unknown or inconsistent payment order")
 
-    logger.info(
-        "wayforpay_webhook_approved user_id=%s orderReference=%s plan=%s",
-        user_id, order_reference, plan,
-    )
+    logger.info("wayforpay_webhook_verified orderReference=%s outcome=%s", order_reference, outcome)
     return wfp.build_webhook_ack(order_reference)
+
 
 
 @router.post("/cancel")

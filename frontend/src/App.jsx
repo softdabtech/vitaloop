@@ -10,6 +10,8 @@ import { useAuth } from './hooks/useAuth.js'
 import { useCRMRoleAccess } from './hooks/useCRMRoleAccess.js'
 import { useEffect, useState } from 'react'
 import { useOnboardingState } from './hooks/useOnboardingState.js'
+import { useUserEntitlements } from './hooks/useQueries.js'
+import { hasVerifiedEnCabinetAccess, requiresNewEnSubscription } from './lib/newSignupGate.js'
 import { gaPageView, gaSetUserId } from './lib/analytics.js'
 import { trackPublicFunnelEvent } from './lib/publicFunnel.js'
 import { isUkrainianLocale } from './lib/locale.js'
@@ -175,6 +177,31 @@ function CRMRoute({ children, needsOps = false }) {
   if (loading) return <AppLoadingScreen />
   if (needsOps && !canAccessOps) return <Navigate to="/dashboard" replace />
   if (!needsOps && !canAccessCRM) return <Navigate to="/dashboard" replace />
+  return children
+}
+
+// EN-only future-user guard. Existing accounts and UA preserve their current flows.
+// A signed server entitlement, not client metadata or a return URL, unlocks Cab1.
+function NewEnAccountPlanGate({ children, allowPlanSelection = false }) {
+  const { user, loading: authLoading } = useAuth()
+  const location = useLocation()
+  const needsPlan = requiresNewEnSubscription(user, typeof window !== 'undefined' ? window.location.hostname : '')
+  const { data: entitlements, isLoading, isError, error, refetch } = useUserEntitlements({
+    enabled: needsPlan && !authLoading && !allowPlanSelection,
+    userId: user?.id ?? null,
+  })
+
+  if (authLoading || !needsPlan || allowPlanSelection) return children
+  if (isError) return <AppLoadingScreen error={error} onRetry={refetch} />
+  if (isLoading || !entitlements) return <AppLoadingScreen />
+  if (!hasVerifiedEnCabinetAccess(entitlements)) return <Navigate to="/subscription?source=signup" replace />
+
+  // Biohacker and Nutritionist use Cab2; do not grant access to Cab1 via a
+  // stale /dashboard or /onboarding link after a verified subscription.
+  if (['biohacker', 'nutritionist'].includes(entitlements.plan_key)
+      && location.pathname !== '/subscription') {
+    return <Navigate to="/pro/" replace />
+  }
   return children
 }
 
@@ -443,12 +470,14 @@ export default function App() {
 
   const renderCabinetRoute = (page, options = {}) => (
     <ProtectedRoute>
-      <EndUserFlowRoute
-        allowBeforeOnboarding={Boolean(options.allowBeforeOnboarding)}
-        redirectIfOnboardingComplete={Boolean(options.redirectIfOnboardingComplete)}
-      >
-        <UserCabinetLayout>{page}</UserCabinetLayout>
-      </EndUserFlowRoute>
+      <NewEnAccountPlanGate allowPlanSelection={Boolean(options.allowPlanSelection)}>
+        <EndUserFlowRoute
+          allowBeforeOnboarding={Boolean(options.allowBeforeOnboarding)}
+          redirectIfOnboardingComplete={Boolean(options.redirectIfOnboardingComplete)}
+        >
+          <UserCabinetLayout>{page}</UserCabinetLayout>
+        </EndUserFlowRoute>
+      </NewEnAccountPlanGate>
     </ProtectedRoute>
   )
 
@@ -540,7 +569,7 @@ export default function App() {
           <Route path="/account" element={renderCabinetRoute(<Settings />)} />
           <Route path="/settings" element={<Navigate to="/account" replace />} />
           <Route path="/health-profile" element={renderCabinetRoute(<HealthProfile />)} />
-          <Route path="/subscription" element={renderCabinetRoute(<Subscription />, { allowBeforeOnboarding: true })} />
+          <Route path="/subscription" element={renderCabinetRoute(<Subscription />, { allowBeforeOnboarding: true, allowPlanSelection: true })} />
           <Route path="/billing-history" element={renderCabinetRoute(<BillingHistory />)} />
           <Route path="/help-center" element={renderCabinetRoute(<Help embedded basePath="/help-center" />)} />
           <Route path="/admin" element={<ProtectedRoute><CRMRoute needsOps><Navigate to="/ops" replace /></CRMRoute></ProtectedRoute>} />

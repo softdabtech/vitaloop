@@ -44,12 +44,12 @@ async def fix_super_admin(
     """
     try:
         supabase = svc._get_supabase()
-        service_role_key = svc.settings.supabase_service_role_key or svc.settings.supabase_service_key
+        service_key = svc.settings.active_supabase_service_key
         
-        if not service_role_key:
+        if not service_key:
             raise HTTPException(
                 status_code=500,
-                detail="Service role key not configured on server"
+                detail="Supabase service key not configured on server"
             )
         
         # Get user by email

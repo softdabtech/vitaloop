@@ -117,7 +117,8 @@ jobs:
     timeout-minutes: 20
     env:
       PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.playwright-browsers
-      VITE_SUPABASE_URL: ${{ secrets.PROD_VITE_SUPABASE_URL }}
+      # EN browser signs in through Mac GoTrue, not the retired managed project.
+      VITE_SUPABASE_URL: https://api.vitaloop.today
       VITE_SUPABASE_ANON_KEY: ${{ secrets.PROD_VITE_SUPABASE_ANON_KEY }}
     defaults:
       run:
@@ -137,7 +138,7 @@ jobs:
         run: npm ci
 
       - name: Run completion UI Vitest tests
-        run: npx --no-install vitest run src/pages/ProtocolPage.test.jsx src/api/interventions.test.js
+        run: npx --no-install vitest run src/pages/ProtocolPage.test.jsx src/api/interventions.test.js src/hooks/useAuth.test.jsx src/lib/billingProvider.test.js src/lib/appUrl.test.js src/lib/newSignupGate.test.js src/hooks/useSubscription.test.jsx src/lib/googleAuthAvailability.test.js
 
       - name: Lint
         run: npm run lint
@@ -146,7 +147,13 @@ jobs:
         run: npm run qa:routes && npm run qa:links:strict && npm run qa:claims
 
       - name: Build production bundle
-        run: NODE_OPTIONS=--max-old-space-size=1536 npx vite build --mode production
+        run: NODE_OPTIONS=--max-old-space-size=1536 npm run build:bundle:prod
+
+      - name: Verify public browser key against live Mac Supabase Auth gateway
+        run: node ./scripts/check-public-auth-gateway.mjs
+
+      - name: Assert no localhost URLs in compiled EN/Cab1 release
+        run: node ./scripts/assert-prod-browser-origins.mjs
 
       - name: Install Playwright browsers
         run: npx playwright install chromium --with-deps
@@ -280,7 +287,10 @@ jobs:
     name: Production — atomic schema preflight
     runs-on: ubuntu-latest
     needs: [backend-test, crm-test, frontend-build, compose-production-validation]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Historical DO/managed-Supabase deploy path is retired after Mac PROD cutover.
+    # Re-enable only via a separately reviewed migration PR with its own preflight.
+    # Never auto-run this on main: it would target the stale DigitalOcean estate.
+    if: ${{ false }}
     timeout-minutes: 5
     environment:
       name: production
@@ -368,8 +378,9 @@ jobs:
     name: Deploy to production
     runs-on: ubuntu-latest
     needs: [backend-test, crm-test, frontend-build, compose-production-validation, production-schema-preflight]
-    # Retired DigitalOcean SSH deployment. Mac PROD uses gated releases.
-    # Do not re-enable without validating new target and rollback.
+    # Historical DO/managed-Supabase deploy path is retired after Mac PROD cutover.
+    # Re-enable only via a separately reviewed migration PR with its own preflight.
+    # Never auto-run this on main: it would target the stale DigitalOcean estate.
     if: ${{ false }}
     timeout-minutes: 20
     environment:

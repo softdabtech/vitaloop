@@ -71,11 +71,6 @@ async def test_paid_webhook_uses_metadata_and_stores_only_billing_identifiers(mo
         },
     })
 
-    assert calls == [("user-123", {
-        "plan_name": "personal", "status": "active",
-        "current_period_start": "2026-10-19T10:00:00Z",
-        "current_period_end": "2026-11-19T10:00:00Z",
-        "cancel_at_period_end": False, "billing_provider": "creem",
-        "creem_customer_id": "cust_123", "creem_subscription_id": "sub_123",
-        "creem_product_id": "prod_month",
-    })]
+    # Archived Premium products must NOT grant any new subscription,
+    # even when a signed event contains a valid user ID.
+    assert calls == []

@@ -1,7 +1,14 @@
 import { useUserEntitlements, useDashboardSummary } from './useQueries.js'
+import { useAuth } from './useAuth.js'
 
 export function useSubscription() {
-  const { data, isLoading, error, refetch } = useUserEntitlements()
+  // A newly signed-up customer must never inherit the previous browser user's
+  // cached paid state on the plan selection page.
+  const { user, loading: authLoading } = useAuth()
+  const { data, isLoading, error, refetch } = useUserEntitlements({
+    userId: user?.id ?? null,
+    enabled: !authLoading && Boolean(user?.id),
+  })
   // uploadLimit alone is just the free-tier cap, not how many analyses are
   // actually left — dashboard-summary's stats.total_uploads is the same
   // per-user lab_uploads count the backend quota check itself is built on
@@ -10,9 +17,9 @@ export function useSubscription() {
   const { data: dashboardSummary, isLoading: dashboardLoading } = useDashboardSummary()
   const resolved = data || {}
   const premium = Boolean(resolved.is_premium)
-  const uploadLimit = premium ? Infinity : (resolved.features?.upload_limit ?? 1)
+  const uploadLimit = resolved.features?.upload_limit ?? (premium ? Infinity : 1)
   const uploadCount = Number(dashboardSummary?.stats?.total_uploads || 0)
-  const uploadsRemaining = premium ? Infinity : Math.max(0, uploadLimit - uploadCount)
+  const uploadsRemaining = uploadLimit === Infinity ? Infinity : Math.max(0, uploadLimit - uploadCount)
 
   return {
     subStatus: String(resolved.billing_status || 'free').toLowerCase(),
@@ -26,7 +33,7 @@ export function useSubscription() {
     // dashboard summary only supplies an informational free-tier usage count;
     // it must not keep subscription management unavailable when that separate
     // endpoint is slow or unavailable.
-    loading: isLoading,
+    loading: authLoading || isLoading,
     usageLoading: dashboardLoading,
     error,
     refresh: refetch,

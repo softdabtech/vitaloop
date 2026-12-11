@@ -10,6 +10,8 @@ import { openWayforpayCheckout } from '../lib/wayforpayCheckout.js'
 import api from '../lib/api.js'
 import { gaViewPricing, gaBeginCheckout, gaPurchase } from '../lib/analytics.js'
 import { isUkrainianLocale } from '../lib/locale.js'
+import { billingProviderForHostname } from '../lib/billingProvider.js'
+import { getAppBaseUrl } from '../lib/appUrl.js'
 import '../styles/dashboard2026.css'
 
 const PREMIUM_FEATURES = {
@@ -46,6 +48,21 @@ const FREE_FEATURES = {
   ],
 }
 
+const CREEM_TIERS = [
+  {
+    id: 'essential', name: 'Essential', monthly: '$4.99', yearly: '$49',
+    description: 'AI-powered lab interpretation · 3 uploads/month · 1 profile',
+  },
+  {
+    id: 'biohacker', name: 'Biohacker', monthly: '$19.90', yearly: '$199',
+    description: 'Full Clinical Engine · Unlimited uploads · Trends and PDF reports',
+  },
+  {
+    id: 'nutritionist', name: 'Nutritionist', monthly: '$49.90', yearly: '$499',
+    description: 'Full clinical suite · 10 client profiles · Practitioner workspace',
+  },
+]
+
 function FeatureList({ items }) {
   return (
     <ul className="grid gap-3 sm:grid-cols-2">
@@ -60,20 +77,26 @@ function FeatureList({ items }) {
 }
 
 export default function Subscription() {
-  const { isPremium, subStatus, uploadCount, uploadLimit, uploadsRemaining, loading, error, refresh } = useSubscription()
+  const { isPremium, subStatus, uploadCount, uploadLimit, uploadsRemaining, planName, loading, error, refresh } = useSubscription()
   const isUk = isUkrainianLocale()
-  const statusLabel = isPremium ? (isUk ? 'Преміум активний' : 'Premium active') : (isUk ? 'Активний безкоштовний тариф' : 'Free plan active')
-  const planLabel = isPremium ? 'Premium' : (isUk ? 'Безкоштовний' : 'Free')
+  // Payment provider follows hostname, not a translation preference.
+  const useWayForPay = billingProviderForHostname(typeof window !== 'undefined' ? window.location.hostname : '') === 'wayforpay'
+  const displayPlan = CREEM_TIERS.find((item) => item.id === planName)?.name || (planName === 'personal' ? 'Biohacker' : 'Free')
+  const statusLabel = isPremium
+    ? (subStatus === 'trialing' ? `${displayPlan} trial active` : (isUk ? 'Преміум активний' : `${displayPlan} active`))
+    : (isUk ? 'Активний безкоштовний тариф' : 'Free plan active')
+  const planLabel = isUk ? (isPremium ? 'Premium' : 'Безкоштовний') : (isPremium ? displayPlan : 'Free')
   const [showCancelConfirm, setShowCancelConfirm] = useState(false)
   const [cancelling, setCancelling] = useState(false)
-  const [checkoutPlan, setCheckoutPlan] = useState(null) // 'monthly' | 'yearly' | null while idle
+  const [checkoutPlan, setCheckoutPlan] = useState(null) // tier:period, or UA period; null while idle
 
-  async function handleCreemCheckout(plan) {
+  async function handleCreemCheckout(tier, plan) {
     if (checkoutPlan) return
-    setCheckoutPlan(plan)
-    gaBeginCheckout(plan === 'yearly' ? '$99.99/year' : '$9.99/month')
+    setCheckoutPlan(`${tier}:${plan}`)
+    const selectedTier = CREEM_TIERS.find((item) => item.id === tier)
+    gaBeginCheckout(`${selectedTier?.[plan] || 'unknown'}/${plan === 'yearly' ? 'year' : 'month'}`)
     try {
-      await openCreemCheckout(plan)
+      await openCreemCheckout(tier, plan)
     } catch (err) {
       toast.error(isUk ? 'Не вдалося відкрити форму оплати. Спробуйте ще раз.' : 'Could not open checkout. Please try again.')
       setCheckoutPlan(null)
@@ -109,6 +132,38 @@ export default function Subscription() {
       setCheckoutPlan(null)
     }
   }
+
+  // The checkout redirect is NOT proof of payment. Wait for the signed
+  // webhook to update server-authoritative entitlements before moving the user
+  // into their assigned cabinet. The expected tier only guards navigation.
+  useEffect(() => {
+    if (typeof window === 'undefined' || useWayForPay || loading || error) return
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('upgraded') !== 'true') return
+    const expectedTier = params.get('expect_tier')
+    if (!['essential', 'biohacker', 'nutritionist'].includes(expectedTier)) return
+    if (!isPremium || !['active', 'trialing'].includes(String(subStatus || '').toLowerCase())) return
+    if (planName !== expectedTier) return
+
+    const baseUrl = getAppBaseUrl().replace(/\/$/, '')
+    const target = expectedTier === 'essential' ? '/dashboard' : '/pro/'
+    window.location.assign(`${baseUrl}${target}`)
+  }, [useWayForPay, loading, error, isPremium, subStatus, planName])
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || useWayForPay) return undefined
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('upgraded') !== 'true' || !params.get('expect_tier')) return undefined
+    let attempts = 0
+    const timer = window.setInterval(() => {
+      if (++attempts >= 12) {
+        window.clearInterval(timer)
+        return
+      }
+      refresh()
+    }, 2500)
+    return () => window.clearInterval(timer)
+  }, [useWayForPay, refresh])
 
   useEffect(() => {
     if (loading) return
@@ -161,7 +216,7 @@ export default function Subscription() {
   async function handleCancelSubscription() {
     setCancelling(true)
     try {
-      if (isUk) {
+      if (useWayForPay) {
         await api.post('/wayforpay/cancel')
         toast.success('Підписку скасовано. Premium залишиться активним до кінця поточного періоду.')
         refresh()
@@ -209,34 +264,74 @@ export default function Subscription() {
             <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
               {isUk
                 ? 'Ваш безкоштовний звіт показує, що знайшов VITALOOP. Premium — для того, щоб піти далі: зрозуміти, чому щось позначено, закрити прогалини в доказах, відстежувати динаміку з часом і підготуватися до наступної розмови з лікарем.'
-                : 'Your free report shows what VITALOOP found. Premium is for going further: understanding why it was flagged, closing evidence gaps, tracking your baseline over time, and preparing for your next doctor conversation.'}
+                : 'Choose Essential for lab interpretation, Biohacker for longitudinal analysis, or Nutritionist for managing clients. All clinical interpretation remains educational.'}
             </p>
           </div>
           {!isPremium && (
-            <div className="grid w-full gap-3 sm:w-auto sm:min-w-[260px]">
+            useWayForPay ? (
+              <div className="grid w-full gap-3 sm:w-auto sm:min-w-[260px]">
               <button
                 type="button"
-                onClick={() => (isUk ? handleWayforpayCheckout('monthly') : handleCreemCheckout('monthly'))}
+                onClick={() => handleWayforpayCheckout('monthly')}
                 disabled={Boolean(checkoutPlan)}
                 className="cabinet-btn cabinet-btn--primary disabled:opacity-60"
               >
                 <CreditCard className="h-4 w-4" />
-                {checkoutPlan === 'monthly' ? (isUk ? 'Відкриваємо оплату…' : 'Opening checkout…') : (isUk ? 'Оформити Premium — 249 грн/міс' : 'Get Premium — $9.99/month')}
+                {checkoutPlan === 'monthly' ? 'Відкриваємо оплату…' : 'Оформити Premium — 249 грн/міс'}
               </button>
               <button
                 type="button"
-                onClick={() => (isUk ? handleWayforpayCheckout('yearly') : handleCreemCheckout('yearly'))}
+                onClick={() => handleWayforpayCheckout('yearly')}
                 disabled={Boolean(checkoutPlan)}
                 className="cabinet-btn cabinet-btn--secondary disabled:opacity-60"
               >
                 <Sparkles className="h-4 w-4" />
-                {checkoutPlan === 'yearly' ? (isUk ? 'Відкриваємо оплату…' : 'Opening checkout…') : (isUk ? 'Оформити на рік — 2499 грн/рік' : 'Get annual Premium — $99.99/year')}
+                {checkoutPlan === 'yearly' ? 'Відкриваємо оплату…' : 'Оформити на рік — 2499 грн/рік'}
               </button>
               <p className="text-xs leading-5 text-slate-500">
                 <strong className="text-slate-600">{isUk ? 'Безпечна оплата:' : 'Secure checkout:'}</strong>{' '}
-                {isUk ? 'оплата проходить на захищеній сторінці WayForPay. Ми не бачимо й не зберігаємо дані картки; Premium активується після підтвердження оплати.' : 'payment is completed on Creem’s secure hosted checkout. We do not see or store card details; Premium activates after payment is confirmed.'}
+                оплата проходить на захищеній сторінці WayForPay. Ми не бачимо й не зберігаємо дані картки; Premium активується після підтвердження оплати.
               </p>
-            </div>
+              </div>
+            ) : (
+              <div className="w-full lg:max-w-3xl">
+                <p className="mb-3 text-sm font-semibold text-slate-700">Choose your VITALOOP plan</p>
+                <div className="grid gap-3 md:grid-cols-3">
+                  {CREEM_TIERS.map((tier) => (
+                    <div key={tier.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                      <h3 className="text-lg font-bold text-slate-950">{tier.name}</h3>
+                      <p className="mt-2 min-h-14 text-xs leading-5 text-slate-600">{tier.description}</p>
+                      <div className="mt-4 grid gap-2">
+                        <button type="button"
+                          onClick={() => handleCreemCheckout(tier.id, 'monthly')}
+                          disabled={Boolean(checkoutPlan)}
+                          className="cabinet-btn cabinet-btn--primary disabled:opacity-60"
+                        >
+                          <CreditCard className="h-4 w-4" />
+                          {checkoutPlan === `${tier.id}:monthly` ? 'Opening checkout…' : `${tier.monthly}/month`}
+                        </button>
+                        <button type="button"
+                          onClick={() => handleCreemCheckout(tier.id, 'yearly')}
+                          disabled={Boolean(checkoutPlan)}
+                          className="cabinet-btn cabinet-btn--secondary disabled:opacity-60"
+                        >
+                          <Sparkles className="h-4 w-4" />
+                          {checkoutPlan === `${tier.id}:yearly` ? 'Opening checkout…' : `${tier.yearly}/year`}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-3 text-xs leading-5 text-slate-600">
+                  Eligible first-time subscribers start with a 3-day free trial.
+                  Creem securely collects payment details and shows the date and recurring price before confirmation.
+                  After the trial, the selected monthly or annual subscription renews unless canceled.
+                  Previous subscribers are charged according to Creem checkout terms without a repeat trial.
+                  VITALOOP never receives or stores card details.
+                  Access activates only after a verified Creem trial or payment event.
+                </p>
+              </div>
+            )
           )}
           {isPremium && (
             <div className="grid w-full gap-3 sm:w-auto sm:min-w-[260px]">
@@ -251,11 +346,11 @@ export default function Subscription() {
                 </button>
               ) : (
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                  <p className="text-sm font-semibold text-slate-900">{isUk ? 'Скасувати підписку Premium?' : 'Cancel your Premium subscription?'}</p>
+                  <p className="text-sm font-semibold text-slate-900">{isUk ? 'Скасувати підписку Premium?' : 'Cancel your subscription?'}</p>
                   <p className="mt-1 text-xs leading-5 text-slate-500">
                     {isUk
                       ? 'Доступ Premium залишиться до кінця поточного розрахункового періоду. Ми підтвердимо електронною поштою.'
-                      : "You'll keep Premium access through the end of your current billing period. We'll confirm by email."}
+                      : "You'll retain access through the end of the current paid period. We'll confirm by email."}
                   </p>
                   <div className="mt-3 flex gap-2">
                     <button
@@ -271,7 +366,7 @@ export default function Subscription() {
                       onClick={() => setShowCancelConfirm(false)}
                       className="cabinet-btn cabinet-btn--secondary cabinet-btn--sm flex-1"
                     >
-                      {isUk ? 'Залишити Premium' : 'Keep Premium'}
+                      {isUk ? 'Залишити Premium' : 'Keep subscription'}
                     </button>
                   </div>
                 </div>
@@ -292,7 +387,7 @@ export default function Subscription() {
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{isUk ? 'Завантаження' : 'Lab uploads'}</p>
             <p className="mt-1 text-2xl font-bold text-slate-950">
-              {isPremium ? (isUk ? 'Без обмежень' : 'Unlimited') : `${uploadsRemaining} / ${uploadLimit}`}
+              {uploadLimit === Infinity ? (isUk ? 'Без обмежень' : 'Unlimited') : `${uploadsRemaining} / ${uploadLimit}`}
             </p>
             {!isPremium && (
               <p className="mt-1 text-xs text-slate-500">
@@ -310,14 +405,14 @@ export default function Subscription() {
           transition={{ delay: 0.05 }}
           className="rounded-[var(--vtl-radius-card)] border border-[var(--vtl-color-border)] bg-[var(--vtl-color-surface)] p-6 shadow-[var(--vtl-shadow-card)]"
         >
-          <h3 className="text-lg font-bold text-[var(--vtl-color-ink)]">{isUk ? 'Керування Premium' : 'Manage Premium'}</h3>
+          <h3 className="text-lg font-bold text-[var(--vtl-color-ink)]">{isUk ? 'Керування Premium' : 'Manage subscription'}</h3>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--vtl-color-ink-secondary)]">
             {isUk
               ? 'Ваш доступ Premium активний. Перегляньте історію оплат або зверніться до підтримки, якщо потрібна допомога з підпискою.'
-              : 'Your Premium access is active. Review your billing history or contact support if you need help with your subscription.'}
+              : 'Your subscription is active. Review billing history or manage your Creem subscription.'}
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
-            {!isUk && (
+            {!useWayForPay && (
               <button type="button" onClick={handleManageBilling} className="cabinet-btn cabinet-btn--secondary min-h-11">
                 {isUk ? 'Керувати оплатою' : 'Manage billing'}
               </button>
@@ -335,7 +430,7 @@ export default function Subscription() {
             transition={{ delay: 0.05 }}
             className="rounded-[var(--vtl-radius-card)] border border-[var(--vtl-color-border)] bg-[var(--vtl-color-surface)] p-6 shadow-[var(--vtl-shadow-card)]"
           >
-            <h3 className="mb-2 text-lg font-bold text-[var(--vtl-color-ink)]">Premium</h3>
+            <h3 className="mb-2 text-lg font-bold text-[var(--vtl-color-ink)]">{isUk ? 'Premium' : 'Biohacker features'}</h3>
             <p className="mb-5 text-sm leading-6 text-[var(--vtl-color-ink-secondary)]">
               {isUk
                 ? 'Створено для постійної роботи з результатами аналізів, звітами, планами дій, відстеженням прогресу та подальшими кроками.'
@@ -354,7 +449,7 @@ export default function Subscription() {
             <p className="mb-5 text-sm leading-6 text-[var(--vtl-color-ink-secondary)]">
               {isUk
                 ? 'Легкий старт, щоб спробувати VITALOOP перед запитом повного доступу Premium.'
-                : 'A lightweight starting point for trying VITALOOP before requesting full Premium access.'}
+                : 'Try VITALOOP before selecting a subscription tier.'}
             </p>
             <FeatureList items={isUk ? FREE_FEATURES.uk : FREE_FEATURES.en} />
           </motion.section>
@@ -370,11 +465,11 @@ export default function Subscription() {
         <div className="flex items-start gap-3">
           <Mail className="mt-0.5 h-5 w-5 shrink-0 text-blue-700" />
           <div>
-            <h3 className="text-base font-bold text-blue-950">{isUk ? 'Питання щодо оплати Premium' : 'Premium access support'}</h3>
+            <h3 className="text-base font-bold text-blue-950">{isUk ? 'Питання щодо оплати Premium' : 'Subscription support'}</h3>
             <p className="mt-1 text-sm leading-6 text-blue-800">
               {isUk
                 ? 'Оплата Premium проходить через WayForPay і активується автоматично після підтвердження. Ми не передаємо симптоми, завантажені аналізи, біомаркери, звіти чи медичні нотатки платіжному провайдеру.'
-                : 'Premium is billed through Creem and activates automatically after payment is confirmed. We do not send symptoms, uploaded labs, biomarkers, reports, or medical notes to the payment provider.'}
+                : 'Essential, Biohacker and Nutritionist subscriptions are billed through Creem and activate only after verified payment confirmation. Health records are never sent to the payment provider.'}
             </p>
             <div className="mt-4 flex flex-wrap gap-3">
               <a href="mailto:info@softdab.tech" className="cabinet-btn cabinet-btn--secondary cabinet-btn--sm min-h-11">
