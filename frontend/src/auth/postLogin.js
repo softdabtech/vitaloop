@@ -62,6 +62,12 @@ export function navigateToResolvedPath(_navigate, destination) {
   }
 
   const target = destination?.url || destination
+  // Cab2 is mounted behind Nginx at /pro/, not registered in Cab1 React Router.
+  // A full document navigation is required to load the separate Cab2 bundle.
+  if (typeof target === 'string' && target.startsWith('/pro/')) {
+    window.location.assign(`${APP_BASE_URL}${target}`)
+    return
+  }
   if (typeof target === 'string' && target.startsWith('/')) {
     _navigate(target, { replace: true })
     return
