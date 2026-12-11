@@ -39,3 +39,7 @@ Protected rollback copy:
 For a genuine authentication regression, restore this exact original Compose file only and recreate **api-gw** with the original project name `vitaloop-prod-candidate-supabase`, project directory and `/srv/secrets/vitaloop/prod/supabase.env`. Never restart or restore Auth database or application services as part of this rollback.
 
 **Scope:** gateway key translation only. This does **not** resolve Google OAuth configuration, Creem checkout E2E, stale Cloudflare cache or front-end image rollout.
+
+## Revalidation after GitHub Secret update
+
+The operator confirmed updating the repository Actions secret `PROD_VITE_SUPABASE_ANON_KEY` on 2026-12-11. A **new** workflow must re-run `frontend/scripts/check-public-auth-gateway.mjs` and report `MAC_AUTH_GATEWAY_PASS` before frontend images can be promoted. No key material belongs in GitHub source code or logs; the operator's confirmation is not itself evidence of a successful live Auth request.
