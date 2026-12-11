@@ -71,13 +71,20 @@ export function useAuth() {
       },
     })
 
-  const signInWithGoogle = () =>
-    supabase.auth.signInWithOAuth({
+  const signInWithGoogle = ({ signupReturnUrl = null } = {}) => {
+    // Signup needs the same plan-selection callback as email confirmation.
+    // Regular returning users keep their existing CRM SSO handoff.
+    const callback = signupReturnUrl
+      ? new URL('/auth/confirmation', window.location.origin)
+      : null
+    if (callback) callback.searchParams.set('returnUrl', signupReturnUrl)
+    return supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: AUTH_POST_LOGIN_PATH,
+        redirectTo: callback ? callback.toString() : AUTH_POST_LOGIN_PATH,
       },
     })
+  }
 
   const resetPassword = (email) =>
     supabase.auth.resetPasswordForEmail(email, {
