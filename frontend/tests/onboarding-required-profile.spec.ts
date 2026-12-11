@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 
 const LOCAL_BASE = 'http://localhost:5173'
-const SUPABASE_AUTH_STORAGE_KEY = 'sb-bfjxkzydonhwmafnyktt-auth-token'
+const SUPABASE_AUTH_STORAGE_KEY = `sb-${new URL(process.env.VITE_SUPABASE_URL || 'https://bfjxkzydonhwmafnyktt.supabase.co').hostname.split('.')[0]}-auth-token`
 
 async function mockAuthenticatedUser(page: Page) {
   await page.route('**/src/lib/supabase.js', (route) => route.fulfill({
