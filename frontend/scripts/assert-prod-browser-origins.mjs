@@ -15,7 +15,21 @@ function scan(dir) {
     if (!/\.(?:js|css|html|json|xml|txt)$/i.test(item)) continue
     const body = readFileSync(path, 'utf8')
     literalLoopback.lastIndex = 0
-    if (literalLoopback.test(body)) hits.push(relative(root, path))
+    // Two third-party SDK defaults are unreachable browser fallbacks:
+    // Axios' window.location.href || "http://localhost" and GoTrue's
+    // "http://localhost:9999" beside "supabase.auth.token". They are not
+    // VITALOOP host configuration. Reject every other literal localhost URL.
+    for (const match of body.matchAll(literalLoopback)) {
+      const literal = match[0]
+      const context = body.slice(Math.max(0, match.index - 130), match.index + 180)
+      const axiosFallback = item.startsWith('vendor-http-')
+        && literal === 'http://localhost'
+        && context.includes('window.location.href||"http://localhost"')
+      const authSdkDefault = item.startsWith('lib-api-')
+        && literal === 'http://localhost:9999'
+        && context.includes('supabase.auth.token')
+      if (!axiosFallback && !authSdkDefault) hits.push(relative(root, path))
+    }
   }
 }
 
