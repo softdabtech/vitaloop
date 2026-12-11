@@ -117,8 +117,8 @@ jobs:
     timeout-minutes: 20
     env:
       PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.playwright-browsers
-      VITE_SUPABASE_URL: ${{ secrets.PROD_VITE_SUPABASE_URL }}
-      VITE_SUPABASE_ANON_KEY: ${{ secrets.PROD_VITE_SUPABASE_ANON_KEY }}
+      VITE_SUPABASE_URL: https://ci-fixture-vitaloop-not-real.supabase.co
+      VITE_SUPABASE_ANON_KEY: sb_publishable_0000000000000000000000_00000000
     defaults:
       run:
         working-directory: ./frontend
