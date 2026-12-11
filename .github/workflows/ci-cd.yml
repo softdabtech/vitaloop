@@ -368,7 +368,9 @@ jobs:
     name: Deploy to production
     runs-on: ubuntu-latest
     needs: [backend-test, crm-test, frontend-build, compose-production-validation, production-schema-preflight]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Retired DigitalOcean SSH deployment. Mac PROD uses gated releases.
+    # Do not re-enable without validating new target and rollback.
+    if: ${{ false }}
     timeout-minutes: 20
     environment:
       name: production
