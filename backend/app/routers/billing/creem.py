@@ -157,7 +157,7 @@ def _plan_for_product(product_id: str) -> Optional[str]:
     return None
 
 
-async def _apply_paid_subscription(payload: dict[str, Any]) -> None:
+async def _apply_paid_subscription(payload: dict[str, Any], *, trialing: bool = False) -> None:
     product = payload.get("product") or {}
     subscription = payload.get("subscription") or payload
     customer = payload.get("customer") or {}
@@ -176,7 +176,7 @@ async def _apply_paid_subscription(payload: dict[str, Any]) -> None:
     await svc.upsert_user_subscription_row(
         user_id,
         plan_name=plan_name,
-        status="active",
+        status="trialing" if trialing else "active",
         current_period_start=subscription.get("current_period_start_date"),
         current_period_end=subscription.get("current_period_end_date"),
         cancel_at_period_end=False,
@@ -228,11 +228,16 @@ async def creem_webhook(request: Request):
         return {"status": "already_processed"}
 
     payload = event.get("object") or {}
-    if event_type in {"checkout.completed", "subscription.paid"}:
+    if event_type == "checkout.completed":
+        subscription = payload.get("subscription") or {}
+        await _apply_paid_subscription(payload, trialing=isinstance(subscription, dict) and subscription.get("status") == "trialing")
+    elif event_type == "subscription.paid":
         await _apply_paid_subscription(payload)
+    elif event_type == "subscription.trialing":
+        await _apply_paid_subscription(payload, trialing=True)
     elif event_type == "subscription.canceled":
         await _apply_cancellation(payload)
-    elif event_type in {"subscription.expired", "subscription.paused", "subscription.update", "refund.created", "dispute.created", "subscription.active", "subscription.trialing"}:
+    elif event_type in {"subscription.expired", "subscription.paused", "subscription.update", "refund.created", "dispute.created", "subscription.active"}:
         logger.info("creem_webhook_received event_id=%s event_type=%s", event_id, event_type)
     else:
         logger.info("creem_webhook_ignored event_id=%s event_type=%s", event_id, event_type)
