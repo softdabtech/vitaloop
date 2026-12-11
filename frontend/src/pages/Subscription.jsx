@@ -82,7 +82,9 @@ export default function Subscription() {
   // Payment provider follows hostname, not a translation preference.
   const useWayForPay = billingProviderForHostname(typeof window !== 'undefined' ? window.location.hostname : '', isUk ? 'uk' : 'en') === 'wayforpay'
   const displayPlan = CREEM_TIERS.find((item) => item.id === planName)?.name || (planName === 'personal' ? 'Biohacker' : 'Free')
-  const statusLabel = isPremium ? (isUk ? 'Преміум активний' : `${displayPlan} active`) : (isUk ? 'Активний безкоштовний тариф' : 'Free plan active')
+  const statusLabel = isPremium
+    ? (subStatus === 'trialing' ? `${displayPlan} trial active` : (isUk ? 'Преміум активний' : `${displayPlan} active`))
+    : (isUk ? 'Активний безкоштовний тариф' : 'Free plan active')
   const planLabel = isUk ? (isPremium ? 'Premium' : 'Безкоштовний') : (isPremium ? displayPlan : 'Free')
   const [showCancelConfirm, setShowCancelConfirm] = useState(false)
   const [cancelling, setCancelling] = useState(false)
@@ -320,9 +322,13 @@ export default function Subscription() {
                     </div>
                   ))}
                 </div>
-                <p className="mt-3 text-xs text-slate-500">
-                  Secure checkout by Creem. VITALOOP does not receive or store payment card details.
-                  Your plan is activated only after verified payment confirmation.
+                <p className="mt-3 text-xs leading-5 text-slate-600">
+                  Eligible first-time subscribers start with a 3-day free trial.
+                  Creem securely collects payment details and shows the date and recurring price before confirmation.
+                  After the trial, the selected monthly or annual subscription renews unless canceled.
+                  Previous subscribers are charged according to Creem checkout terms without a repeat trial.
+                  VITALOOP never receives or stores card details.
+                  Access activates only after a verified Creem trial or payment event.
                 </p>
               </div>
             )
