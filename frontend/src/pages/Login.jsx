@@ -1253,7 +1253,9 @@ export default function Login() {
                   } else {
                     gaLogin('google')
                   }
-                  signInWithGoogle()
+                  signInWithGoogle(isSignUp
+                    ? { signupReturnUrl: buildNewSignupDestination(searchParams.get('returnUrl')) }
+                    : undefined)
                 }}
                 style={{
                   width: '100%', background: 'rgba(255,255,255,0.04)',
