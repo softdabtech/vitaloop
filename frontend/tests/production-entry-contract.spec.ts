@@ -41,7 +41,9 @@ test.describe('VITALOOP Mac public entry acceptance A01–A24', () => {
         const r = await request.get(url)
         expect(r.status()).toBe(200)
         expect(r.headers()['content-type']).toContain('text/html')
-        // Role and payment product IDs require authenticated checkout test.
+        // The selected checkout product requires an authenticated sandbox
+        // account. Do not count HTTP 200 as a passed payment test.
+        test.skip(!process.env.E2E_SIGNUP_EMAIL, 'Authenticated plan/product checkout needed')
       }
     })
   }
@@ -172,7 +174,8 @@ test.describe('VITALOOP Mac public entry acceptance A01–A24', () => {
       expect(scripts.length, host).toBeGreaterThan(0)
       for (const js of scripts) {
         const body = await (await request.get(host + js)).text()
-        expect(body, host + js).not.toMatch(/https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/i)
+        const hasLoopback = /https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/i.test(body)
+        expect(hasLoopback, host + js).toBe(false)
       }
     }
   })
