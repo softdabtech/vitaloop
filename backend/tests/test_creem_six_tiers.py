@@ -148,3 +148,58 @@ async def test_delayed_trial_cannot_downgrade_paid_subscription(monkeypatch):
         "current_period_end_date": "2027-12-10T00:00:00Z",
     }, trialing=True)
     assert not writes
+
+
+@pytest.mark.asyncio
+async def test_checkout_links_trial_before_creem_sends_period(monkeypatch):
+    writes = []
+    async def none(_): return None
+    async def upsert(uid, **kwargs): writes.append((uid, kwargs))
+    monkeypatch.setattr(creem.svc, "get_subscription_by_creem_subscription_id", none)
+    monkeypatch.setattr(creem.svc, "upsert_user_subscription_row", upsert)
+    await creem._apply_paid_subscription({
+        "status": "completed",
+        "metadata": {"vitaloop_user_id": "first-user"},
+        "product": {"id": "prod_essential_monthly"},
+        "subscription": {"id": "sub_first", "status": "trialing"},
+        "customer": {"id": "customer_first"},
+    }, trialing=True)
+    assert writes == [("first-user", {
+        "plan_name": "essential",
+        "status": "trialing",
+        "billing_provider": "creem",
+        "creem_customer_id": "customer_first",
+        "creem_subscription_id": "sub_first",
+        "creem_product_id": "prod_essential_monthly",
+    })]
+    # This row contains no current_period_end and must NOT grant paid access.
+    from app.services.entitlements import resolve_entitlements_from_data
+    result = resolve_entitlements_from_data(
+        user_id="first-user",
+        account={"global_role": "end_user"},
+        active_sub={"billing_provider": "creem", "plan_name": "essential",
+                    "status": "trialing", "current_period_end": None},
+    )
+    assert result["has_active_subscription"] is False
+
+
+@pytest.mark.asyncio
+async def test_trial_event_uses_checkout_link_when_metadata_absent(monkeypatch):
+    writes = []
+    async def existing(_):
+        return {"user_id": "first-user", "plan_name": "essential",
+                "status": "trialing", "creem_subscription_id": "sub_first",
+                "current_period_end": None}
+    async def upsert(uid, **kwargs): writes.append((uid, kwargs))
+    monkeypatch.setattr(creem.svc, "get_subscription_by_creem_subscription_id", existing)
+    monkeypatch.setattr(creem.svc, "upsert_user_subscription_row", upsert)
+    await creem._apply_paid_subscription({
+        "id": "sub_first",
+        "status": "trialing",
+        "product": {"id": "prod_essential_monthly"},
+        "customer": {"id": "customer_first"},
+        "current_period_end_date": "2099-01-03T00:00:00Z",
+    }, trialing=True)
+    assert writes[0][0] == "first-user"
+    assert writes[0][1]["status"] == "trialing"
+    assert writes[0][1]["current_period_end"] == "2099-01-03T00:00:00Z"
