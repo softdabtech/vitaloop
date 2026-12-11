@@ -227,12 +227,22 @@
     </script>
     <!-- Versioned PWA worker avoids Cloudflare's older immutable /sw.js. -->
     <script>
-      if ('serviceWorker' in navigator) {
-        window.addEventListener('load', function () {
-          navigator.serviceWorker.register('/sw-creem-six-tier-20261210.js', {
-            scope: '/',
-            updateViaCache: 'none'
-          }).catch(function () {});
+      if ('serviceWorker' in navigator && window.location.hostname === 'app.vitaloop.today') {
+        window.addEventListener('load', async function () {
+          var workerPath = '/sw-creem-six-tier-20261210.js';
+          try {
+            // Vite/CI serves its HTML SPA fallback for missing worker URLs.
+            // Do not register that HTML as a service worker.
+            var response = await fetch(workerPath, { method: 'HEAD', cache: 'no-store' });
+            var mime = response.headers.get('content-type') || '';
+            if (!response.ok || !/javascript|ecmascript/i.test(mime)) return;
+            await navigator.serviceWorker.register(workerPath, {
+              scope: '/',
+              updateViaCache: 'none'
+            });
+          } catch (_) {
+            // Offline or unavailable worker: keep the application usable.
+          }
         });
       }
     </script>
