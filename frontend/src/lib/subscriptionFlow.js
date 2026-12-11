@@ -70,3 +70,21 @@ export function getCabinetUpgradeTarget(planName, isPremium = false, isUk = fals
     label: isUk ? 'Перейти на Biohacker' : 'Upgrade to Biohacker',
   }
 }
+
+/** Keep new signups on plan selection, rejecting arbitrary post-auth return URLs. */
+export function buildNewSignupDestination(returnUrl = null) {
+  const fallback = '/subscription?source=signup'
+  if (typeof returnUrl !== 'string' || !returnUrl.startsWith('/') || returnUrl.startsWith('//')) return fallback
+  try {
+    const target = new URL(returnUrl, 'https://vitaloop.today')
+    if (target.pathname !== '/subscription') return fallback
+    const selectedPlan = target.searchParams.get('plan')
+    const cycle = target.searchParams.get('billing')
+    const params = new URLSearchParams({ source: 'signup' })
+    if (['essential', 'biohacker', 'nutritionist'].includes(selectedPlan)) params.set('plan', selectedPlan)
+    if (['monthly', 'yearly'].includes(cycle)) params.set('billing', cycle)
+    return `/subscription?${params.toString()}`
+  } catch {
+    return fallback
+  }
+}
