@@ -8,12 +8,15 @@ import { useSubscription } from '../../hooks/useSubscription.js'
 import { buildSignupPath, buildSignupRedirect, buildSubscriptionPath, SUBSCRIPTION_PLAN_IDS } from '../../lib/subscriptionFlow.js'
 
 // Render only current Creem products, not the archived Premium catalog.
+const SELECTABLE_PAID_PLANS = LANDING_PRICING_PLANS.filter((plan) =>
+  ['essential', 'biohacker', 'nutritionist'].includes(plan.id)
+)
 const PRICING = {
-  monthly: LANDING_PRICING_PLANS.map((plan) => ({
+  monthly: SELECTABLE_PAID_PLANS.map((plan) => ({
     ...plan, price: plan.monthly, period: '/month',
     description: plan.desc, points: plan.features.filter((f) => f.ok).map((f) => f.text),
   })),
-  annual: LANDING_PRICING_PLANS.map((plan) => ({
+  annual: SELECTABLE_PAID_PLANS.map((plan) => ({
     ...plan, price: plan.yearly, period: '/year',
     description: plan.desc, points: plan.features.filter((f) => f.ok).map((f) => f.text),
   })),
@@ -116,7 +119,7 @@ export function InteractivePricing() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
             transition={{ duration: 0.4 }}
-            className="grid md:grid-cols-2 xl:grid-cols-4 gap-5"
+            className="grid md:grid-cols-3 gap-5"
           >
             {plans.map((plan, i) => {
               const planId = getPlanId(plan)
