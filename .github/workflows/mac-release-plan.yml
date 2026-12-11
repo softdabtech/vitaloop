@@ -1,0 +1,89 @@
+name: Mac production release proposal (no deployment)
+
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: 'One service: backend, cab1, cab2, crm, en, ua'
+        type: choice
+        options:
+          - backend
+          - cab1
+          - cab2
+          - crm
+          - en
+          - ua
+        required: true
+      image:
+        description: 'Registry image pinned with @sha256:<64 hex>'
+        type: string
+        required: true
+      source_commit:
+        description: 'Source commit SHA (40 hex)'
+        type: string
+        required: true
+      database_migrations:
+        description: 'DB migration strategy'
+        type: choice
+        options:
+          - none
+          - expand-contract-reviewed
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-release-plan
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validate immutable release proposal
+        env:
+          SERVICE: ${{ inputs.service }}
+          IMAGE: ${{ inputs.image }}
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
+          MIGRATIONS: ${{ inputs.database_migrations }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, pathlib
+          service = os.environ['SERVICE']
+          image = os.environ['IMAGE']
+          commit = os.environ['SOURCE_COMMIT']
+          migration = os.environ['MIGRATIONS']
+          allowed = {'backend','cab1','cab2','crm','en','ua'}
+          if service not in allowed:
+              raise SystemExit('Service is not approved for routine deploy')
+          if not re.fullmatch(r'[a-zA-Z0-9_.:/-]+@sha256:[0-9a-f]{64}', image):
+              raise SystemExit('An immutable image digest is required')
+          if not re.fullmatch(r'[0-9a-f]{40}', commit):
+              raise SystemExit('Full Git commit SHA required')
+          if migration not in ('none','expand-contract-reviewed'):
+              raise SystemExit('Migration plan not accepted')
+          data = {
+              'commit': commit,
+              'services': {service: image},
+              'db_migration_plan': migration,
+              'rollback_reviewed': False,
+              'approved': False,
+              'deployment_executed': False,
+              'environment': 'mac-prod',
+          }
+          pathlib.Path('mac-release-plan.json').write_text(json.dumps(data,indent=2)+'\n')
+          print('Release proposal valid; manual approval and on-host preflight still required.')
+          PY
+      - name: Store release proposal for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-release-plan
+          path: mac-release-plan.json
+          retention-days: 30
+
+# Deliberately no deploy job and no production SSH credentials.
+# Before activating CD: require protected GitHub Environment reviewers,
+# a least-privilege deploy identity, live health and backup gates,
+# image provenance verification, tested rollback and migration compatibility.
